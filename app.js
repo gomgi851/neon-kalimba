@@ -846,7 +846,13 @@ $('title').onchange = e => { song.title = e.target.value.trim() || song.title; $
 $('listen').onclick = () => { $('tune').close(); preview = true; goto(LEAD); setPlay(true); };
 
 showTines(cfg.tines); load(cfg.song); showHome(true);
-document.fonts?.load('16px "NeoDunggeunmo"', '1도').then(() => { bodyKey = ''; dirty = true; }, () => {});
+// 캔버스(건반 숫자, 떨어지는 음표 숫자)도 Neo둥근모로 그리려면 글꼴을 직접 불러 등록해야 한다.
+// 아이폰 Safari 는 CSS 로만 선언한 글꼴을 캔버스에서 늦게 쓰거나 못 쓰는 경우가 있다.
+if (window.FontFace) {
+  const pix = new FontFace('NeoDunggeunmo', 'url(vendor/neodgm.woff2) format("woff2")');
+  document.fonts.add(pix);
+  pix.load().then(() => document.fonts.ready).then(() => { bodyKey = ''; bars.clear(); dirty = true; }, () => {});
+}
 requestAnimationFrame(t => { prev = t; frame(t); });
 if (self === top && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
