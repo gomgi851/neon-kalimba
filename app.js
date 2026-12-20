@@ -51,7 +51,7 @@ function parseTab(text, bpm) {
 /* ---------- 저장 ---------- */
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const cfg = { tines: true, width: 100, shiftx: 50, zoom: 120, size: 46, vol: 80, label: 'num', level: '', cat: '전체', fav: [], guide: false, swipe: false, voice: 'wood', wait: false, song: 'butterfly', ...read('kalimba.cfg', {}) };
+const cfg = { tines: true, width: 100, shiftx: 50, zoom: 120, size: 46, vol: 80, label: 'num', level: '', cat: '전체', fav: [], guide: false, swipe: false, pair: true, voice: 'wood', wait: false, song: 'butterfly', ...read('kalimba.cfg', {}) };
 const mine = read('kalimba.songs', []);
 const saveCfg = () => write('kalimba.cfg', cfg);
 const saveMine = () => write('kalimba.songs', mine) || say('저장 공간이 부족해 다음에 열면 사라질 수 있어요');
@@ -485,18 +485,26 @@ function heard(i, power) {
   if (need?.delete(m) && !need.size) need = null;
 }
 const laneAt = e => { const r = cv.getBoundingClientRect(), i = Math.floor((e.clientX - r.left - geo.x) / geo.lw); return i >= 0 && i < 17 ? i : -1; };
+// 건반 사이 틈을 누르면 양옆 두 건반이 같이 울린다 (엄지 하나로 두 건반을 누르듯)
+function lanesAt(e) {
+  const r = cv.getBoundingClientRect(), u = (e.clientX - r.left - geo.x) / geo.lw, i = Math.floor(u), f = u - i;
+  if (i < 0 || i > 16) return [];
+  if (cfg.pair && f < .2 && i > 0) return [i - 1, i];
+  if (cfg.pair && f > .8 && i < 16) return [i, i + 1];
+  return [i];
+}
 cv.addEventListener('pointerdown', e => {
   e.preventDefault();
   const y = e.clientY - cv.getBoundingClientRect().top;
   try { cv.setPointerCapture(e.pointerId); } catch {}
-  if (cfg.tines && y >= geo.line) { const i = laneAt(e); fingers.set(e.pointerId, { i }); if (i >= 0) pluck(i); }
+  if (cfg.tines && y >= geo.line) { const k = lanesAt(e); fingers.set(e.pointerId, { i: k }); k.forEach(pluck); }
   else fingers.set(e.pointerId, { y, pos, was: playing });
 });
 cv.addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId);
   if (!f) return;
   if ('i' in f) {   // '쓸어서 치기'를 켰을 때만 지나가는 건반이 울린다
-    if (cfg.swipe) { const i = laneAt(e); if (i !== f.i) { f.i = i; if (i >= 0) pluck(i); } }
+    if (cfg.swipe) { const k = lanesAt(e); k.filter(i => !f.i.includes(i)).forEach(pluck); f.i = k; }
     return;
   }
   const dy = e.clientY - cv.getBoundingClientRect().top - f.y;
@@ -601,6 +609,7 @@ if (!VOICES[cfg.voice]) cfg.voice = 'wood';
 $('voice').replaceChildren(...Object.entries(VOICES).map(([k, v]) => new Option(v.name, k)));
 $('voice').value = cfg.voice;
 $('voice').onchange = e => { cfg.voice = e.target.value; saveCfg(); audio(); warm(); [60, 67, 72, 76].forEach((m, i) => sound(m, i * .16)); };
+$('pair').checked = cfg.pair; $('pair').onchange = e => { cfg.pair = e.target.checked; saveCfg(); };
 $('swipe').checked = cfg.swipe; $('swipe').onchange = e => { cfg.swipe = e.target.checked; saveCfg(); };
 $('guide').checked = cfg.guide; $('guide').onchange = e => { cfg.guide = e.target.checked; saveCfg(); };
 $('wait').checked = cfg.wait; $('wait').onchange = e => { cfg.wait = e.target.checked; need = null; if (cfg.wait && !mic) showTines(true); saveCfg(); };
