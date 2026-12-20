@@ -315,8 +315,8 @@ function kalimba(x, w, lw, top, h, now) {
     g.save();
     if (moving) {
       const p = force[i], cx = tx + tw / 2, cy = top + px;
-      const ang = calm.matches ? 0 : .02 * p * Math.exp(-t / .13) * Math.sin(2 * Math.PI * 7.5 * t) * (i % 2 ? 1 : -1);
-      const sq = 1 - .018 * p * Math.exp(-t / .07) * Math.min(1, t / .012 + .5);   // 처음엔 살짝 눌렸다가
+      const ang = calm.matches ? 0 : .01 * p * Math.exp(-t / .13) * Math.sin(2 * Math.PI * 7.5 * t) * (i % 2 ? 1 : -1);
+      const sq = 1 - .009 * p * Math.exp(-t / .07) * Math.min(1, t / .012 + .5);   // 처음엔 살짝 눌렸다가
       g.translate(cx, cy); g.rotate(ang); g.scale(1 - (1 - sq) * .4, sq); g.translate(-cx, -cy);
       dirty = true;
     }
