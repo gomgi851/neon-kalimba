@@ -121,6 +121,7 @@ function sound(m, delay = 0) {
   audio();
   const s = ac.createBufferSource(), g = ac.createGain();
   s.buffer = tone(m); g.gain.value = vol * .8;
+  quietUntil = performance.now() + delay * 1000 + 350;   // 앱이 낸 소리를 마이크가 다시 듣지 않게
   s.connect(g).connect(master); s.start(ac.currentTime + Math.max(0, delay));
 }
 
@@ -384,12 +385,14 @@ function frame(now) {
       const n = notes[cue];
       if (live) {
         const delay = (n[0] - pos) / speed;
-        if (cfg.guide || preview) sound(n[2], delay);
+        if ((cfg.guide && !mic) || preview) sound(n[2], delay);
         setTimeout(() => strike(LANE[n[2]]), Math.max(0, delay * 1000));
         cue++;
       } else {
         need = new Set(); pos = n[0];
         while (cue < notes.length && notes[cue][0] <= n[0] + .05) need.add(notes[cue++][2]);
+        for (const m of need) if (now - (early[m] ?? -9999) < 330) { need.delete(m); early[m] = -9999; }
+        if (!need.size) { need = null; continue; }
         break;
       }
     }
@@ -397,6 +400,7 @@ function frame(now) {
     else if (pos >= total) { pos = total; setPlay(false); }
     dirty = true;
   }
+  if (mic && !home) listen(now);
   if (home) { if (!calm.matches && !document.hidden) drawHero(dt); requestAnimationFrame(frame); return; }
   if (playing && !need && geo) for (const n of notes) {   // 음이 울리는 동안 빛 가루가 계속 난다
     if (n[0] > pos) break;
@@ -417,7 +421,12 @@ function paint(r, v) { if (v !== undefined) r.value = v; r.style.setProperty('--
 const fingers = new Map();
 function pluck(i) {
   const m = KEYS[i];
-  sound(m); strike(i, 1.2);
+  sound(m); heard(i, 1.2);
+}
+const early = {};   // 조금 일찍 친 음도 맞은 것으로 친다
+function heard(i, power) {
+  const m = KEYS[i];
+  strike(i, power); if (!need) early[m] = performance.now();
   if (need?.delete(m) && !need.size) need = null;
 }
 const laneAt = e => { const r = cv.getBoundingClientRect(), i = Math.floor((e.clientX - r.left - geo.x) / geo.lw); return i >= 0 && i < 17 ? i : -1; };
@@ -442,6 +451,57 @@ for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, e => {
 });
 for (const t of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu']) cv.addEventListener(t, e => e.preventDefault(), { passive: false });
 
+/* ---------- 마이크로 진짜 칼림바 듣기 ---------- */
+// 건반 17개의 음높이만 지켜보다가, 새로 커진 음을 친 것으로 본다. 소리는 저장하거나 보내지 않는다.
+let mic = null, quietUntil = 0, waitBefore = false;
+async function micOn() {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('none');
+  audio();
+  try { navigator.audioSession.type = 'play-and-record'; } catch {}
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  const src = ac.createMediaStreamSource(stream), an = ac.createAnalyser();
+  an.fftSize = 8192; an.smoothingTimeConstant = 0; an.minDecibels = -120; src.connect(an);
+  const hz = ac.sampleRate / an.fftSize;
+  const bins = KEYS.map(m => { const f = 440 * 2 ** ((m - 69) / 12); return [Math.floor(f * .982 / hz), Math.ceil(f * 1.018 / hz)]; });
+  mic = { stream, src, an, bins, data: new Float32Array(an.frequencyBinCount), past: [], last: new Float64Array(17) };
+  stream.getTracks()[0].onended = micOff;
+  waitBefore = cfg.wait; cfg.wait = $('wait').checked = true; need = null;
+  $('mic').setAttribute('aria-pressed', true);
+  say('칼림바 소리를 듣고 있어요. 맞는 음을 치면 넘어가요');
+}
+function micOff() {
+  if (!mic) return;
+  mic.stream.getTracks().forEach(t => t.stop()); mic.src.disconnect(); mic = null;
+  try { navigator.audioSession.type = 'playback'; } catch {}
+  cfg.wait = $('wait').checked = waitBefore && cfg.tines; need = null; saveCfg();
+  $('mic').setAttribute('aria-pressed', false);
+}
+function listen(now) {
+  const { an, bins, data, past, last } = mic;
+  an.getFloatFrequencyData(data);
+  const level = bins.map(([a, b]) => { let v = -120; for (let i = a; i <= b; i++) v = Math.max(v, data[i]); return v; });
+  const top = Math.max(...level);
+  while (past.length && past[0].now < now - 230) past.shift();
+  if (now > quietUntil && past.length > 3) level.forEach((v, i) => {
+    const want = need?.has(KEYS[i]), [a, b] = bins[i];
+    if (v < -72 || v < top - (want ? 20 : 11) || now - last[i] < 220) return;
+    const before = Math.min(...past.map(p => p.level[i]));
+    if (v - before < (want ? 5 : 10)) return;
+    const w = Math.max(3, Math.round((b - a) / 2) + 2);
+    if (data[a - w] > v - 5 || data[b + w] > v - 5) return;   // 뾰족한 음이 아니라 잡음
+    last[i] = now; heard(i, 1.2);
+  });
+  past.push({ now, level });
+}
+$('mic').onclick = async () => {
+  if (mic) { micOff(); return; }
+  try { await micOn(); }
+  catch (e) {
+    try { navigator.audioSession.type = 'playback'; } catch {}
+    say(e.name === 'NotAllowedError' && self === top ? '마이크를 허용해야 들을 수 있어요. 브라우저 설정에서 켜 주세요' : '이 화면에서는 마이크를 쓸 수 없어요');
+  }
+};
+
 /* ---------- 단추 ---------- */
 $('play').onclick = () => setPlay(!playing);
 $('back').onclick = () => goto(A ?? LEAD);
@@ -460,7 +520,7 @@ for (const [b, s] of Object.entries(strips)) $(b).onclick = () => {
 };
 $('rate').oninput = e => { speed = e.target.value / 100; paint(e.target); $('speed').textContent = e.target.value + '%'; };
 paint($('rate'), 100);
-function showTines(v) { cfg.tines = v; $('tines').setAttribute('aria-pressed', v); if (!v && cfg.wait) { cfg.wait = $('wait').checked = false; need = null; } saveCfg(); dirty = true; }
+function showTines(v) { cfg.tines = v; $('tines').setAttribute('aria-pressed', v); if (!v && cfg.wait && !mic) { cfg.wait = $('wait').checked = false; need = null; } saveCfg(); dirty = true; }
 $('tines').onclick = () => showTines(!cfg.tines);
 $('fit').onclick = () => { const v = $('strip').hidden; $('strip').hidden = !v; $('fit').setAttribute('aria-pressed', v); };
 $('gear').onclick = () => $('settings').showModal();
@@ -473,7 +533,7 @@ $('voice').replaceChildren(...Object.entries(VOICES).map(([k, v]) => new Option(
 $('voice').value = cfg.voice;
 $('voice').onchange = e => { cfg.voice = e.target.value; saveCfg(); audio(); warm(); [60, 67, 72, 76].forEach((m, i) => sound(m, i * .16)); };
 $('guide').checked = cfg.guide; $('guide').onchange = e => { cfg.guide = e.target.checked; saveCfg(); };
-$('wait').checked = cfg.wait; $('wait').onchange = e => { cfg.wait = e.target.checked; need = null; if (cfg.wait) showTines(true); saveCfg(); };
+$('wait').checked = cfg.wait; $('wait').onchange = e => { cfg.wait = e.target.checked; need = null; if (cfg.wait && !mic) showTines(true); saveCfg(); };
 addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]') || e.target.closest('input,select,button')) return;
   if (home) return;
@@ -481,14 +541,14 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') goto(Math.max(LEAD, pos - 2));
   if (e.key === 'ArrowRight') goto(Math.min(total, pos + 2));
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) setPlay(false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { setPlay(false); micOff(); } });
 
 /* ---------- 홈 ---------- */
 let home = false;
 function showHome(v) {
   home = v; $('home').hidden = !v;
   document.querySelector('header').inert = document.querySelector('main').inert = v;
-  if (v) { setPlay(false); $('err').hidden = true; renderList(); } else dirty = true;
+  if (v) { setPlay(false); micOff(); $('err').hidden = $('note').hidden = true; renderList(); } else dirty = true;
 }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 // 곡마다 다른 앞부분 음표 모양
@@ -515,6 +575,7 @@ function renderList() {
   const q = $('find').value.trim().toLowerCase();
   const rows = all().map(s => { const ns = build(s).notes; return { s, ns, lv: s.level ?? level(ns), own: mine.includes(s) }; })
     .filter(({ s, lv, own }) => (cfg.cat === '전체' || (own ? '내 노래' : s.cat) === cfg.cat) && (cfg.level === '' || lv === +cfg.level) && s.title.toLowerCase().includes(q));
+  $('backup').hidden = !mine.length || self !== top;
   $('count').textContent = rows.length ? `${rows.length}곡` : '맞는 노래가 없어요';
   $('list').replaceChildren(...rows.map(({ s, ns, lv, own }) => {
     const li = el('li'), b = el('button', 'card'), meta = el('span', 'meta');
@@ -559,6 +620,32 @@ $('tabsave').onclick = () => {
   load(editing.id); saveMine(); $('tabs').close(); showHome(false);
 };
 
+/* ---------- 설치 안내와 백업 ---------- */
+const alone = navigator.standalone || matchMedia('(display-mode:standalone)').matches;
+if (self === top && !alone && /iPhone|iPad/.test(navigator.userAgent) && !cfg.tipInstall) $('install').hidden = false;
+$('installx').onclick = () => { $('install').hidden = true; cfg.tipInstall = true; saveCfg(); };
+$('backup').onclick = async () => {
+  const f = new File([JSON.stringify({ app: 'neon-kalimba', songs: mine })], '칼림바-내노래.json', { type: 'application/json' });
+  if (navigator.canShare?.({ files: [f] }) && /iPhone|iPad|Android/.test(navigator.userAgent)) { try { await navigator.share({ files: [f] }); } catch {} return; }
+  const a = el('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+function restore(text) {
+  let d; try { d = JSON.parse(text); } catch { throw new Error('decode'); }
+  if (d?.app !== 'neon-kalimba' || !Array.isArray(d.songs)) throw new Error('decode');
+  let n = 0;
+  for (const s of d.songs) {
+    const raw = Array.isArray(s.raw) && s.raw.every(r => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite)) ? s.raw : null;
+    const tab = typeof s.tab === 'string' ? s.tab : null;
+    if (typeof s.id !== 'string' || typeof s.title !== 'string' || (!raw && !tab) || all().some(x => x.id === s.id)) continue;
+    const base = { id: s.id.slice(0, 40), title: s.title.slice(0, 60) };
+    mine.push(tab ? { ...base, tab, bpm: Math.min(240, Math.max(50, +s.bpm || 100)) }
+      : { ...base, raw, opt: { dens: Math.min(100, Math.max(0, +s.opt?.dens || 0)), chord: !!s.opt?.chord, shift: Math.max(-24, Math.min(24, Math.round(+s.opt?.shift || 0))) } });
+    n++;
+  }
+  saveMine(); showHome(true);
+  $('note').textContent = n ? `${n}곡을 되돌렸어요.` : '이미 모두 들어 있는 노래예요.'; $('note').hidden = false;
+}
+
 /* ---------- 변환 ---------- */
 const ERR = {
   decode: '이 파일은 읽을 수 없어요. mp3, m4a, wav, MIDI 파일인지 확인해 주세요. 스트리밍 앱에서 저장한 파일은 잠겨 있어 안 돼요.',
@@ -577,6 +664,7 @@ $('file').onchange = async e => {
   stop = false; setPlay(false); $('bar').value = 0; $('step').textContent = '준비 중'; $('busy').showModal();
   let wake; try { wake = await navigator.wakeLock.request('screen'); } catch {}
   try {
+    if (/\.json$/i.test(f.name)) { const text = await f.text(); $('busy').close(); restore(text); return; }
     const buf = await f.arrayBuffer(), midi = buf.byteLength > 4 && new DataView(buf).getUint32(0) === 0x4d546864;
     const raw = midi ? Convert.fromMidi(buf) : await Convert.fromAudio(buf, (v, t) => { $('bar').value = v; if (!stop) $('step').textContent = `${t} · ${Math.round(v * 100)}%`; }, () => stop);
     if (stop) throw new Error('cancel');
@@ -607,5 +695,5 @@ $('listen').onclick = () => { $('tune').close(); goto(LEAD); preview = true; set
 showTines(cfg.tines); load(cfg.song); showHome(true);
 document.fonts?.load('600 16px "IBM Plex Sans KR"', '1도').then(() => { bodyKey = ''; dirty = true; }, () => {});
 requestAnimationFrame(t => { prev = t; frame(t); });
-if (self === top && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if (self === top && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

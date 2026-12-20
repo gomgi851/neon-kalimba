@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>칼림바 따라치기</title>
-<meta name="claude:search" content="A practice app for the 17-key kalimba, in Korean, with a dark violet neon look. Glowing notes fall down 17 lanes and burst into light on a metal kalimba that can be played by touch or hidden, with width controls to line up with a real instrument. Has 55 public-domain songs by type and difficulty, speed, A-B loop and wait mode, and turns audio, MIDI or a number tab into a kalimba score on the device. Similar to Synthesia, for thumb piano.">
+<meta name="claude:search" content="A practice app for the 17-key kalimba, in Korean, with a dark violet neon look. Glowing notes fall down 17 lanes and burst into light on a metal kalimba that can be played by touch or hidden, with width controls to line up with a real instrument. Has 55 public-domain songs by type and difficulty, speed, A-B loop and a wait mode that can listen to a real kalimba by microphone, and turns audio, MIDI or a number tab into a kalimba score on the device. Similar to Synthesia, for thumb piano.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#04020c">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -29,6 +29,7 @@ header{background:#070416;border-bottom:1px solid #1d1440;display:flex;align-ite
 h1{font-size:16px;font-weight:500;line-height:1.2;margin:0;flex:1 1 130px}
 #song{display:flex;align-items:center;gap:6px;max-width:100%;padding:0 6px 0 0}
 #song svg{flex:none;margin:0}#song span{overflow:hidden;text-overflow:ellipsis}
+.seek button{flex:none;margin-right:-6px}
 .seek{flex:3 1 170px;display:flex;align-items:center;gap:10px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--dim)}
 nav{display:flex;gap:2px}nav button{color:var(--dim);font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
 nav button:hover{color:var(--ink)}
@@ -61,6 +62,8 @@ main{flex:1;min-height:0;position:relative;scroll-padding:0 env(safe-area-inset-
 .ghost{min-height:50px;border:1px solid var(--line);background:#0e0824}.ghost:hover{border-color:var(--v)}
 button:disabled{opacity:.4}
 .note{font-size:14px;color:var(--dim);margin:10px 0 0}.bad{color:#ff8db5}
+.line{display:flex;align-items:center;justify-content:space-between;min-height:44px;margin-top:6px}.line .note{margin:0}#backup{font-size:14px;color:var(--v)}
+.tip{display:flex;align-items:center;gap:8px;border:1px solid var(--v);border-radius:12px;padding:8px 6px 8px 16px;margin-bottom:14px;font-size:15px}.tip p{margin:0;flex:1}
 .filters{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px;align-items:center}
 .scroll{overflow-x:auto;display:flex;gap:4px;flex:1 1 320px;scrollbar-width:none}.scroll::-webkit-scrollbar{display:none}
 #cats button{flex:none;color:var(--dim);border-radius:22px;padding:0 14px;border:1px solid transparent}
@@ -112,33 +115,35 @@ progress::-webkit-progress-bar{background:#2a1f52;border-radius:2px}progress::-w
     <p>떨어지는 빛을 따라 치는 17키 칼림바</p>
   </div>
   <div class="wrap">
+    <div id="install" class="tip" hidden><p>Safari 공유 단추에서 <b>홈 화면에 추가</b>를 누르면 주소창 없이 전체 화면으로 열려요.</p><button id="installx" aria-label="안내 닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     <div class="make">
       <button class="main" id="add">내 음원으로 악보 만들기</button>
       <button class="ghost" id="paste">숫자 악보 붙여넣기</button>
       <button class="ghost" id="free">자유 연주</button>
     </div>
-    <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.mid,.midi" hidden>
-    <p class="note">mp3, m4a, wav, MIDI. 파일은 이 기기 안에서만 변환돼요. 악기가 적은 음원일수록 정확해요.</p>
+    <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.mid,.midi,.json" hidden>
+    <p class="note">mp3, m4a, wav, MIDI. 백업한 노래 파일도 여기에 넣으면 돼요. 파일은 이 기기 안에서만 변환돼요. 악기가 적은 음원일수록 정확해요.</p>
+    <p class="note" id="note" role="status" hidden></p>
     <p class="note bad" id="err" role="alert" hidden></p>
     <div class="filters">
       <div id="cats" class="scroll" role="group" aria-label="종류"></div>
       <input id="find" type="search" placeholder="노래 찾기" aria-label="노래 찾기">
       <select id="level" aria-label="난이도"><option value="">모든 난이도</option><option value="0">쉬움</option><option value="1">보통</option><option value="2">어려움</option></select>
     </div>
-    <p class="note" id="count" role="status"></p>
+    <div class="line"><p class="note" id="count" role="status"></p><button id="backup" hidden>내 노래 백업</button></div>
     <ul id="list"></ul>
   </div>
 </section>
 
 <header>
   <h1><button id="song" aria-label="노래 고르기로 돌아가기"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span id="name">칼림바 따라치기</span></button></h1>
-  <div class="seek"><span id="now">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="재생 위치"><span id="len">0:00</span></div>
+  <div class="seek"><button id="back" aria-label="처음으로"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button><span id="now">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="재생 위치"><span id="len">0:00</span></div>
   <nav>
-    <button id="back" aria-label="처음으로"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
     <button id="play" aria-label="재생"><svg viewBox="0 0 24 24"><path id="playicon" d="M7 4v16l13-8z"/></svg></button>
     <button id="ab" aria-label="구간 반복">A-B</button>
     <button id="speed" aria-label="빠르기">100%</button>
     <button id="tines" aria-label="칼림바 보이기" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 4h18M5 4v7M8.5 4v10M12 4v15M15.5 4v10M19 4v7"/></svg></button>
+    <button id="mic" aria-label="마이크로 진짜 칼림바 듣기" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>
     <button id="fit" aria-label="폭 맞추기" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 5v14M21 5v14M7 12h10M9.5 9 7 12l2.5 3M14.5 9l2.500 3-2.500 3"/></svg></button>
     <button id="gear" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
   </nav>
@@ -184,7 +189,7 @@ progress::-webkit-progress-bar{background:#2a1f52;border-radius:2px}progress::-w
 
 <dialog id="settings" aria-labelledby="sett"><div>
   <div class="top"><h2 id="sett">설정</h2><button data-close aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-  <label class="row"><span>기다리기<small>맞는 건반을 누를 때까지 악보가 멈춰요. 화면 속 칼림바용이에요</small></span><input id="wait" type="checkbox"></label>
+  <label class="row"><span>기다리기<small>맞는 건반을 누를 때까지 악보가 멈춰요. 진짜 칼림바로 하려면 위쪽 마이크 단추를 누르세요</small></span><input id="wait" type="checkbox"></label>
   <label class="row"><span>음색<small>고르면 바로 들려요</small></span><select id="voice"></select></label>
   <label class="row"><span>악보 소리 자동으로 내기<small>꺼 두면 건반을 직접 누를 때만 소리가 나요</small></span><input id="guide" type="checkbox"></label>
   <label class="row"><span>소리 크기</span><input id="vol" type="range" min="0" max="100"></label>
