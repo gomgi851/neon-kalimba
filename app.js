@@ -255,7 +255,7 @@ function layout() {
 const label = m => ({ text: String(NAMES[cfg.label][DEG[m % 12]]), dots: Math.floor(m / 12) - 5 });
 function mark(x, m, cx, cy, size, fill) {
   const { text, dots } = label(m);
-  x.fillStyle = fill; x.font = `600 ${size}px "IBM Plex Sans KR","Apple SD Gothic Neo",sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = fill; x.font = `400 ${Math.max(16, Math.round(size / 16) * 16)}px "NeoDunggeunmo","Apple SD Gothic Neo",monospace`; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillText(text, cx, cy);
   for (let i = 0; i < dots; i++) { x.beginPath(); x.arc(cx + (i - (dots - 1) / 2) * size * .34, cy - size * .72, Math.max(1.1, size * .085), 0, 7); x.fill(); }
 }
@@ -271,7 +271,7 @@ function draw(now) {
   g.fillStyle = sky; g.fillRect(0, 0, W, H);
   for (let i = 0; i <= 17; i++) { g.fillStyle = i === 8 || i === 9 ? 'rgba(170,150,255,.17)' : 'rgba(150,130,255,.07)'; g.fillRect(x + i * lw - .5, 0, 1, line); }
   for (const [t, n] of [[A, 'A'], [B, 'B']]) if (t !== null) {
-    g.fillStyle = '#ff5c9a'; g.fillRect(x, Y(t) - .5, w, 1); g.font = '600 13px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText(n, x + 5, Y(t) - 3);
+    g.fillStyle = '#ff5c9a'; g.fillRect(x, Y(t) - .5, w, 1); g.font = '400 16px "NeoDunggeunmo",monospace'; g.textAlign = 'left'; g.textBaseline = 'bottom'; g.fillText(n, x + 5, Y(t) - 3);
   }
   const fs = Math.max(10.5, Math.min(19, lw * .5)), nw = Math.max(13, Math.min(30, lw * .56));
   g.save(); g.beginPath(); g.rect(0, 0, W, line); g.clip();
@@ -421,7 +421,7 @@ function drawFloats(x, now) {
     const t = Math.max(0, (now - f.at) / 700), cx = geo.x + (f.i + .5) * geo.lw;
     x.globalAlpha = 1 - t; x.strokeStyle = x.fillStyle = f.good ? '#fff' : '#ffb3d0';
     x.lineWidth = 2; x.beginPath(); x.arc(cx, geo.line, 10 + t * 34, Math.PI, 0); x.stroke();
-    if (f.text) { x.font = '600 14px "IBM Plex Sans KR",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.lineWidth = 4; x.strokeStyle = '#04020c'; const px = Math.min(W - 26, Math.max(26, cx)), py = geo.line - 34 - t * 22; x.strokeText(f.text, px, py); x.fillText(f.text, px, py); }
+    if (f.text) { x.font = '400 16px "NeoDunggeunmo",monospace'; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.lineWidth = 4; x.strokeStyle = '#04020c'; const px = Math.min(W - 26, Math.max(26, cx)), py = geo.line - 34 - t * 22; x.strokeText(f.text, px, py); x.fillText(f.text, px, py); }
   }
   x.globalAlpha = 1;
   if (floats.length) dirty = true;
@@ -828,7 +828,7 @@ $('title').onchange = e => { song.title = e.target.value.trim() || song.title; $
 $('listen').onclick = () => { $('tune').close(); preview = true; goto(LEAD); setPlay(true); };
 
 showTines(cfg.tines); load(cfg.song); showHome(true);
-document.fonts?.load('600 16px "IBM Plex Sans KR"', '1도').then(() => { bodyKey = ''; dirty = true; }, () => {});
+document.fonts?.load('16px "NeoDunggeunmo"', '1도').then(() => { bodyKey = ''; dirty = true; }, () => {});
 requestAnimationFrame(t => { prev = t; frame(t); });
 if (self === top && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

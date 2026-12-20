@@ -14,3 +14,5 @@
 - [TensorFlow.js](https://github.com/tensorflow/tfjs) (Google, Apache-2.0)
 
 라이선스 전문은 `vendor/LICENSE-Apache-2.0.txt`에 있습니다.
+
+- 글꼴: [Neo둥근모](https://github.com/neodgm/neodgm) (Eunbin Jeong, SIL Open Font License 1.1, `vendor/LICENSE-NeoDunggeunmo-OFL.txt`)
