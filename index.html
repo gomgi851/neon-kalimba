@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>칼림바 따라치기</title>
-<meta name="claude:search" content="A practice app for the 17-key kalimba, in Korean, with a dark violet neon look. Glowing notes fall down 17 lanes and burst into light on a metal kalimba that can be played by touch or hidden, with width controls to line up with a real instrument. Has 55 public-domain songs by type and difficulty, speed, A-B loop and a wait mode that can listen to a real kalimba by microphone, and turns audio, MIDI or a number tab into a kalimba score on the device. Similar to Synthesia, for thumb piano.">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="claude:search" content="A practice app for the 17-key kalimba, in Korean, with a dark violet neon look. Glowing notes fall down 17 lanes and burst into light on a metal kalimba that can be played by touch or hidden, with width controls to line up with a real instrument. Has 66 public-domain songs by type and difficulty, speed, A-B loop and a wait mode that can listen to a real kalimba by microphone, scores with best records, a kalimba tuner, and turns audio, MIDI or a number tab into a kalimba score on the device. Similar to Synthesia, for thumb piano.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#04020c">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -42,6 +42,7 @@ input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:#332
 input[type=range]::-moz-range-progress{height:3px;background:var(--v)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;margin-top:-6.5px;box-shadow:0 0 12px 3px #a76bffcc}
 main{flex:1;min-height:0;position:relative;scroll-padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
+header,main{touch-action:none}
 #stage{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .strip{position:absolute;top:0;left:0;right:0;background:#0b0620f2;border-bottom:1px solid var(--line);padding:2px max(16px,env(safe-area-inset-right)) 2px max(16px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:0 24px}
 .strip label{display:flex;align-items:center;gap:14px;flex:1 1 220px;white-space:nowrap;font-size:14px}
@@ -49,7 +50,7 @@ main{flex:1;min-height:0;position:relative;scroll-padding:0 env(safe-area-inset-
 .wide header,.wide .strip{display:none}
 
 /* 홈 */
-#home{position:fixed;inset:0;z-index:5;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+#home{touch-action:pan-x pan-y;position:fixed;inset:0;z-index:5;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
 .sign{position:relative;height:clamp(190px,44vh,400px);background:linear-gradient(#04020c,#0a0522 60%,#1b0c48);display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:env(safe-area-inset-top)}
 #hero{position:absolute;inset:0;width:100%;height:100%}
 .neon{position:relative;margin:0;font:400 clamp(60px,15vw,132px)/1 "Tilt Neon","IBM Plex Sans KR",sans-serif;color:#fdf8ff;text-shadow:0 0 3px #fff,0 0 12px #cf9dff,0 0 30px #a356ff,0 0 70px #7a2bff;animation:on 1.3s linear}
@@ -81,6 +82,19 @@ select{background:#0a0619 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.or
 .meta{display:flex;gap:10px;font-size:13px;color:var(--dim);margin-top:2px}.meta em{font-style:normal;font-weight:600}
 .lv0{color:#8ce6d0}.lv1{color:#ffd27a}.lv2{color:#ff86b2}
 .acts{display:flex;border-top:1px solid #21174a}.acts button{flex:1;font-size:14px;color:var(--dim)}
+
+#list li{position:relative}.star{position:absolute;right:2px;bottom:6px;padding:0;color:#6d5fa0}.star[aria-pressed=true]{color:#ffd27a}.star[aria-pressed=true] svg{fill:currentColor;filter:drop-shadow(0 0 5px #ffb84a)}
+.card strong,.meta{padding-right:34px}.rec{display:block;font-size:13px;color:#cdb4ff;margin-top:2px;padding-right:34px}
+#list li:has(.acts) .star{bottom:50px}
+.big{font:400 76px/1 "Tilt Neon","IBM Plex Sans KR",sans-serif;text-align:center;margin:14px 0 10px;color:#fdf8ff;text-shadow:0 0 3px #fff,0 0 14px #cf9dff,0 0 36px #a356ff}
+.mid{text-align:center;margin:0 0 14px;min-height:48px}
+dl{margin:0}dl div{display:flex;justify-content:space-between;border-top:1px solid #21174a;padding:10px 0}dt{color:var(--dim)}dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.pair{display:flex;gap:10px;margin-top:8px}.pair button,dialog .pair .main{flex:1;margin:0}
+.scale{position:relative;height:34px;margin:0 0 12px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,#0000 42%,#8ce6d026 42% 58%,#0000 58%)}.scale::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:#8ce6d0}
+#tneedle{position:absolute;left:50%;top:0;bottom:0;width:4px;margin-left:-2px;border-radius:2px;background:var(--m);box-shadow:0 0 12px var(--m);transition:left .12s}.good #tneedle{background:#8ce6d0;box-shadow:0 0 14px #8ce6d0}
+#tkeys{display:flex;gap:3px;align-items:flex-start}#tkeys span{flex:1;border:1px solid var(--line);border-top:0;border-radius:0 0 9px 9px;display:flex;align-items:flex-end;justify-content:center;font-size:13px;line-height:1;padding-bottom:7px;color:var(--dim);flex-direction:column;align-items:center;justify-content:flex-end}#tkeys i{font:400 9px/7px sans-serif;letter-spacing:-1px}
+#tname{position:relative}#tname i{position:absolute;left:0;right:0;top:-18px;font:400 22px/1 sans-serif}
+#tkeys .ok{color:#04120f;background:#8ce6d0;border-color:#8ce6d0}#tkeys .off{color:#ff9fc2;border-color:var(--m)}#tkeys .now{box-shadow:0 0 14px var(--v)}
 
 /* 창 */
 dialog{border:1px solid var(--line);padding:0;margin:auto;background:#0c0720;color:var(--ink);border-radius:18px;width:min(540px,calc(100vw - 24px));max-height:calc(100% - 24px);overflow:auto;overscroll-behavior:contain;box-shadow:0 0 60px #6b2bff44}
@@ -120,6 +134,7 @@ progress::-webkit-progress-bar{background:#2a1f52;border-radius:2px}progress::-w
       <button class="main" id="add">내 음원으로 악보 만들기</button>
       <button class="ghost" id="paste">숫자 악보 붙여넣기</button>
       <button class="ghost" id="free">자유 연주</button>
+      <button class="ghost" id="tunebtn">조율하기</button>
     </div>
     <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.mid,.midi,.json" hidden>
     <p class="note">mp3, m4a, wav, MIDI. 백업한 노래 파일도 여기에 넣으면 돼요. 파일은 이 기기 안에서만 변환돼요. 악기가 적은 음원일수록 정확해요.</p>
@@ -167,6 +182,23 @@ progress::-webkit-progress-bar{background:#2a1f52;border-radius:2px}progress::-w
   <label class="row"><span>빠르기</span><input id="bpm" type="range" min="50" max="240"></label>
   <p class="note" id="tabinfo" role="status"></p>
   <p><button class="main" id="tabsave">저장하고 열기</button></p>
+</div></dialog>
+
+<dialog id="result" aria-labelledby="rest"><div>
+  <div class="top"><h2 id="rest">연주 결과</h2><button data-close aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <p class="big" id="pct"></p>
+  <p class="mid" id="verdict"></p>
+  <dl id="facts"></dl>
+  <div class="pair"><button class="main" id="again">다시 하기</button><button class="ghost" id="other">다른 노래</button></div>
+</div></dialog>
+
+<dialog id="tuner" aria-labelledby="tunert"><div>
+  <div class="top"><h2 id="tunert">칼림바 조율</h2><button data-close aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <p class="big" id="tname">♪</p>
+  <div class="scale" aria-hidden="true"><i id="tneedle"></i></div>
+  <p class="mid" id="tmsg" role="status">마이크를 허용하고 건반을 하나씩 튕겨 보세요.</p>
+  <div id="tkeys" aria-hidden="true"></div>
+  <p class="note">C조 17키 기준이에요. 반음 가까이 틀어진 건반은 옆 건반으로 알아들을 수 있어요. 조금씩 움직이며 다시 튕겨 보세요.</p>
 </div></dialog>
 
 <dialog id="busy" aria-labelledby="busyt"><div>

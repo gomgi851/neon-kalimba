@@ -51,7 +51,7 @@ function parseTab(text, bpm) {
 /* ---------- 저장 ---------- */
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const cfg = { tines: true, width: 100, shiftx: 50, zoom: 120, size: 46, vol: 80, label: 'num', level: '', cat: '전체', guide: false, voice: 'wood', wait: false, song: 'butterfly', ...read('kalimba.cfg', {}) };
+const cfg = { tines: true, width: 100, shiftx: 50, zoom: 120, size: 46, vol: 80, label: 'num', level: '', cat: '전체', fav: [], guide: false, voice: 'wood', wait: false, song: 'butterfly', ...read('kalimba.cfg', {}) };
 const mine = read('kalimba.songs', []);
 const saveCfg = () => write('kalimba.cfg', cfg);
 const saveMine = () => write('kalimba.songs', mine) || say('저장 공간이 부족해 다음에 열면 사라질 수 있어요');
@@ -150,7 +150,7 @@ function load(id, keep) {
   else goto(Math.min(pos, total));
 }
 const clock = s => { s = Math.max(0, Math.floor(s)); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; };
-function goto(t) { pos = t; cue = notes.findIndex(n => n[0] >= t - 1e-6); if (cue < 0) cue = notes.length; need = null; dirty = true; }
+function goto(t) { pos = t; cue = notes.findIndex(n => n[0] >= t - 1e-6); if (cue < 0) cue = notes.length; need = null; startRun(t <= LEAD && !preview); dirty = true; }
 async function setPlay(v) {
   if (v === playing) return;
   playing = v; dirty = true; if (!v) preview = false;
@@ -169,7 +169,8 @@ function say(t) { $('toast').textContent = t; $('toast').hidden = false; clearTi
 const LEFT = { c: '#c78bff', hot: '#fbf3ff', rgb: '190,120,255' }, RIGHT = { c: '#8aa6ff', hot: '#f1f6ff', rgb: '125,150,255' };
 const hue = i => i < 8 ? LEFT : RIGHT;
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
-const DPR = () => Math.min(2.5, devicePixelRatio || 1);
+let cap = 2.5;   // 느린 폰에서는 선명도와 빛 가루를 줄인다
+const DPR = () => Math.min(cap, devicePixelRatio || 1);
 function canvas(w, h) { const c = document.createElement('canvas'), k = DPR(); c.width = Math.ceil(w * k); c.height = Math.ceil(h * k); const x = c.getContext('2d'); x.scale(k, k); return [c, x, k]; }
 function rr(x, a, b, w, h, r) { x.beginPath(); x.roundRect(a, b, w, h, r); }
 
@@ -206,7 +207,7 @@ class Sparks {
   get alive() { return this.dust.length + this.wisps.length > 0; }
   burst(x, y, h, power = 1) {
     if (calm.matches) return;
-    for (let i = 0; i < 34 * power && this.dust.length < 420; i++) {
+    for (let i = 0; i < 34 * power && this.dust.length < (cap > 2 ? 420 : 140); i++) {
       const a = -Math.PI / 2 + (Math.random() - .5) * 2.1, v = (30 + Math.random() ** 2 * 190) * (.6 + power * .4);
       this.dust.push({ x: x + (Math.random() - .5) * 10, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: .5 + Math.random() * 1.1, s: .5 + Math.random() * 1.3, h });
     }
@@ -296,7 +297,7 @@ function draw(now) {
     g.globalAlpha = Math.min(1, d); g.drawImage(glow(hue(i)), cx - R * .3, line - R * .3, R * .6, R * .6);
   }
   g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
-  sparks.draw(g);
+  sparks.draw(g); drawFloats(g, now);
   if (document.body.classList.contains('wide')) { g.fillStyle = '#b78cff'; g.fillRect(0, 0, W * Math.max(0, pos) / total, 2); }
 }
 function kalimba(x, w, lw, top, h, now) {
@@ -374,10 +375,64 @@ function drawHero(dt) {
   hg.fillStyle = '#ff3d84'; hg.fillRect(0, line - .5, HW, 1.5);
 }
 
+/* ---------- 채점 ---------- */
+let run = { full: false, done: new Set(), hits: 0, wrong: 0, exact: 0 }, floats = [];
+const best = read('kalimba.best', {});
+const startRun = full => { run = { full, done: new Set(), hits: 0, wrong: 0, exact: 0 }; };
+function float(i, text, good) { floats.push({ i, text, good, at: performance.now() }); if (floats.length > 12) floats.shift(); }
+function judge(i, m) {
+  if (!playing) return;
+  if (cfg.wait) {
+    if (need?.has(m)) { run.hits++; run.good = performance.now(); float(i, '', true); }
+    else if (mic && performance.now() - (run.good ?? -999) < 350) return;   // 방금 친 음의 울림
+    else if (!need && notes.slice(cue, cue + 4).some(n => n[2] === m && n[0] - pos < .35 * speed)) return;   // 조금 일찍 친 음은 닿을 때 센다
+    else run.wrong++;
+    return;
+  }
+  const at = pos - (mic ? .09 * speed : 0);   // 마이크는 조금 늦게 들린다
+  let pick = -1, off = .3;
+  for (let k = 0; k < notes.length; k++) {
+    const d = (at - notes[k][0]) / speed;
+    if (d < -.3) break;
+    if (notes[k][2] === m && Math.abs(d) < Math.abs(off) && !run.done.has(k)) { pick = k; off = d; }
+  }
+  if (pick < 0) { run.wrong++; return; }
+  run.done.add(pick); run.hits++;
+  const exact = Math.abs(off) < .1;
+  if (exact) run.exact++;
+  float(i, exact ? '정확' : off < 0 ? '빨라요' : '늦어요', exact);
+}
+function finish() {
+  if (!run.full || run.hits < Math.max(3, notes.length / 4)) return;
+  const all = cfg.wait ? run.hits + run.wrong : notes.length + run.wrong, pct = Math.round(run.hits / all * 100), kind = cfg.wait ? 'w' : 'r';
+  const saved = cfg.wait || speed >= 1, old = best[song.id]?.[kind], top = saved && (old === undefined || pct > old);
+  if (top) { best[song.id] = { ...best[song.id], [kind]: pct }; write('kalimba.best', best); }
+  $('pct').textContent = pct + '%';
+  $('verdict').textContent = top ? (old === undefined ? '첫 기록이에요' : `최고 기록이에요. 지난 기록은 ${old}%`) : saved ? `최고 기록은 ${old}%` : '빠르기 100%부터 최고 기록으로 남아요';
+  $('facts').replaceChildren(...[[cfg.wait ? '기다리기 모드' : '따라치기', `빠르기 ${Math.round(speed * 100)}%`], ['맞은 음', `${run.hits} / ${notes.length}`], ...(cfg.wait ? [] : [['박자까지 정확', `${run.exact}`]]), ['잘못 친 음', `${run.wrong}`]]
+    .map(([a, b]) => { const d = el('div'); d.append(el('dt', '', a), el('dd', '', b)); return d; }));
+  $('result').showModal();
+}
+function drawFloats(x, now) {
+  floats = floats.filter(f => now - f.at < 700);
+  for (const f of floats) {
+    const t = Math.max(0, (now - f.at) / 700), cx = geo.x + (f.i + .5) * geo.lw;
+    x.globalAlpha = 1 - t; x.strokeStyle = x.fillStyle = f.good ? '#fff' : '#ffb3d0';
+    x.lineWidth = 2; x.beginPath(); x.arc(cx, geo.line, 10 + t * 34, Math.PI, 0); x.stroke();
+    if (f.text) { x.font = '600 14px "IBM Plex Sans KR",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.lineWidth = 4; x.strokeStyle = '#04020c'; const px = Math.min(W - 26, Math.max(26, cx)), py = geo.line - 34 - t * 22; x.strokeText(f.text, px, py); x.fillText(f.text, px, py); }
+  }
+  x.globalAlpha = 1;
+  if (floats.length) dirty = true;
+}
+
 /* ---------- 재생 ---------- */
-let prev = 0, shown = '';
+let prev = 0, shown = '', slow = 0;
 function frame(now) {
   const dt = Math.min(.1, (now - prev) / 1000); prev = now;
+  if (playing && dt < .1) {
+    slow = Math.max(0, slow + (dt > .024 ? dt : -dt));
+    if (slow > 1.5 && cap > 1) { cap = cap > 2 ? 1.6 : 1; slow = 0; measure(); }
+  }
   if (playing && !need) {
     pos += dt * speed;
     const live = !cfg.wait, ahead = live ? .05 * speed : 0;
@@ -391,16 +446,16 @@ function frame(now) {
       } else {
         need = new Set(); pos = n[0];
         while (cue < notes.length && notes[cue][0] <= n[0] + .05) need.add(notes[cue++][2]);
-        for (const m of need) if (now - (early[m] ?? -9999) < 330) { need.delete(m); early[m] = -9999; }
+        for (const m of need) if (now - (early[m] ?? -9999) < 330) { need.delete(m); early[m] = -9999; run.hits++; run.good = now; }
         if (!need.size) { need = null; continue; }
         break;
       }
     }
     if (B !== null && pos >= B && !need) goto(A);
-    else if (pos >= total) { pos = total; setPlay(false); }
+    else if (pos >= total) { pos = total; const own = !preview; setPlay(false); if (own) finish(); }
     dirty = true;
   }
-  if (mic && !home) listen(now);
+  if (mic?.tune) tuneStep(now); else if (mic && !home) listen(now);
   if (home) { if (!calm.matches && !document.hidden) drawHero(dt); requestAnimationFrame(frame); return; }
   if (playing && !need && geo) for (const n of notes) {   // 음이 울리는 동안 빛 가루가 계속 난다
     if (n[0] > pos) break;
@@ -426,7 +481,7 @@ function pluck(i) {
 const early = {};   // 조금 일찍 친 음도 맞은 것으로 친다
 function heard(i, power) {
   const m = KEYS[i];
-  strike(i, power); if (!need) early[m] = performance.now();
+  judge(i, m); strike(i, power); if (!need) early[m] = performance.now();
   if (need?.delete(m) && !need.size) need = null;
 }
 const laneAt = e => { const r = cv.getBoundingClientRect(), i = Math.floor((e.clientX - r.left - geo.x) / geo.lw); return i >= 0 && i < 17 ? i : -1; };
@@ -454,25 +509,29 @@ for (const t of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu']) cv.a
 /* ---------- 마이크로 진짜 칼림바 듣기 ---------- */
 // 건반 17개의 음높이만 지켜보다가, 새로 커진 음을 친 것으로 본다. 소리는 저장하거나 보내지 않는다.
 let mic = null, quietUntil = 0, waitBefore = false;
-async function micOn() {
+const micError = e => e.name === 'NotAllowedError' && self === top ? '마이크를 허용해야 들을 수 있어요. 브라우저 설정에서 켜 주세요' : '이 화면에서는 마이크를 쓸 수 없어요';
+async function micOn(mode) {
+  const tune = mode === 'tune';
   if (!navigator.mediaDevices?.getUserMedia) throw new Error('none');
   audio();
   try { navigator.audioSession.type = 'play-and-record'; } catch {}
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
   const src = ac.createMediaStreamSource(stream), an = ac.createAnalyser();
-  an.fftSize = 8192; an.smoothingTimeConstant = 0; an.minDecibels = -120; src.connect(an);
+  an.fftSize = tune ? 16384 : 8192; an.smoothingTimeConstant = 0; an.minDecibels = -120; src.connect(an);
   const hz = ac.sampleRate / an.fftSize;
   const bins = KEYS.map(m => { const f = 440 * 2 ** ((m - 69) / 12); return [Math.floor(f * .982 / hz), Math.ceil(f * 1.018 / hz)]; });
-  mic = { stream, src, an, bins, data: new Float32Array(an.frequencyBinCount), past: [], last: new Float64Array(17) };
+  mic = { tune, hz, stream, src, an, bins, data: new Float32Array(an.frequencyBinCount), past: [], last: new Float64Array(17) };
   stream.getTracks()[0].onended = micOff;
+  if (tune) return;
   waitBefore = cfg.wait; cfg.wait = $('wait').checked = true; need = null;
   $('mic').setAttribute('aria-pressed', true);
   say('칼림바 소리를 듣고 있어요. 맞는 음을 치면 넘어가요');
 }
 function micOff() {
   if (!mic) return;
-  mic.stream.getTracks().forEach(t => t.stop()); mic.src.disconnect(); mic = null;
+  mic.stream.getTracks().forEach(t => t.stop()); mic.src.disconnect(); const { tune } = mic; mic = null;
   try { navigator.audioSession.type = 'playback'; } catch {}
+  if (tune) return;
   cfg.wait = $('wait').checked = waitBefore && cfg.tines; need = null; saveCfg();
   $('mic').setAttribute('aria-pressed', false);
 }
@@ -485,7 +544,10 @@ function listen(now) {
   if (now > quietUntil && past.length > 3) level.forEach((v, i) => {
     const want = need?.has(KEYS[i]), [a, b] = bins[i];
     if (v < -72 || v < top - (want ? 20 : 11) || now - last[i] < 220) return;
-    const before = Math.min(...past.map(p => p.level[i]));
+    // 한 번 친 음이 커지는 동안은 빼고 비교해야 두 번 친 것으로 듣지 않는다
+    const calmed = past.filter(p => p.now > last[i] + 200);
+    if (!calmed.length) return;
+    const before = Math.min(...calmed.map(p => p.level[i]));
     if (v - before < (want ? 5 : 10)) return;
     const w = Math.max(3, Math.round((b - a) / 2) + 2);
     if (data[a - w] > v - 5 || data[b + w] > v - 5) return;   // 뾰족한 음이 아니라 잡음
@@ -498,9 +560,13 @@ $('mic').onclick = async () => {
   try { await micOn(); }
   catch (e) {
     try { navigator.audioSession.type = 'playback'; } catch {}
-    say(e.name === 'NotAllowedError' && self === top ? '마이크를 허용해야 들을 수 있어요. 브라우저 설정에서 켜 주세요' : '이 화면에서는 마이크를 쓸 수 없어요');
+    say(micError(e));
   }
 };
+
+// 양손으로 칠 때 화면이 확대되거나 줄지 않게 한다 (아이폰 Safari 는 viewport 설정만으로는 막히지 않는다)
+for (const t of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
 
 /* ---------- 단추 ---------- */
 $('play').onclick = () => setPlay(!playing);
@@ -564,26 +630,32 @@ function shape(ns) {
   }
   return svg;
 }
-const CATS = ['전체', '내 노래', '동요', '민요', '클래식', '캐럴'];
+const CATS = ['전체', '추천', '즐겨찾기', '내 노래', '동요', '민요', '클래식', '캐럴'];
 function renderList() {
-  if (!mine.length && cfg.cat === '내 노래') cfg.cat = '전체';
-  $('cats').replaceChildren(...CATS.filter(c => c !== '내 노래' || mine.length).map(c => {
+  if ((!mine.length && cfg.cat === '내 노래') || (!cfg.fav.length && cfg.cat === '즐겨찾기')) cfg.cat = '전체';
+  $('cats').replaceChildren(...CATS.filter(c => (c !== '내 노래' || mine.length) && (c !== '즐겨찾기' || cfg.fav.length)).map(c => {
     const b = el('button', '', c); b.setAttribute('aria-pressed', c === cfg.cat);
     b.onclick = () => { cfg.cat = c; saveCfg(); renderList(); };
     return b;
   }));
   const q = $('find').value.trim().toLowerCase();
   const rows = all().map(s => { const ns = build(s).notes; return { s, ns, lv: s.level ?? level(ns), own: mine.includes(s) }; })
-    .filter(({ s, lv, own }) => (cfg.cat === '전체' || (own ? '내 노래' : s.cat) === cfg.cat) && (cfg.level === '' || lv === +cfg.level) && s.title.toLowerCase().includes(q));
+    .filter(({ s, lv, own }) => (cfg.cat === '전체' || (cfg.cat === '추천' && PICKS.includes(s.id)) || (cfg.cat === '즐겨찾기' && cfg.fav.includes(s.id)) || (own ? '내 노래' : s.cat) === cfg.cat) && (cfg.level === '' || lv === +cfg.level) && s.title.toLowerCase().includes(q));
   $('backup').hidden = !mine.length || self !== top;
   $('count').textContent = rows.length ? `${rows.length}곡` : '맞는 노래가 없어요';
   $('list').replaceChildren(...rows.map(({ s, ns, lv, own }) => {
     const li = el('li'), b = el('button', 'card'), meta = el('span', 'meta');
     meta.append(el('em', 'lv' + lv, LEVELS[lv]), el('span', '', `${own ? '내 노래' : s.cat} · ${clock(ns.length ? ns.at(-1)[0] + 1 : 0)}`));
     b.append(shape(ns), el('strong', '', s.title), meta);
+    const rec = best[s.id];
+    if (rec) b.append(el('span', 'rec', [rec.r !== undefined && `따라치기 ${rec.r}%`, rec.w !== undefined && `기다리기 ${rec.w}%`].filter(Boolean).join(' · ')));
+    const on = cfg.fav.includes(s.id), star = el('button', 'star');
+    star.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 4l2.5 5.200 5.700.8-4.100 4 1 5.700L12 17l-5.100 2.700 1-5.700-4.100-4 5.700-.8z"/></svg>';
+    star.setAttribute('aria-label', `${s.title} 즐겨찾기`); star.setAttribute('aria-pressed', on);
+    star.onclick = () => { cfg.fav = on ? cfg.fav.filter(x => x !== s.id) : [...cfg.fav, s.id]; saveCfg(); renderList(); };
     if (s === song) b.setAttribute('aria-current', 'true');
     b.onclick = () => { load(s.id); showHome(false); };
-    li.append(b);
+    li.append(b, star);
     if (own) {
       const t = el('button', '', s.tab ? '고치기' : '다듬기'), x = el('button', '', '삭제'), box = el('div', 'acts');
       t.onclick = () => { load(s.id); showHome(false); s.tab ? openTab(s) : openTune(); };
@@ -619,6 +691,48 @@ $('tabsave').onclick = () => {
   if (editing) Object.assign(editing, v); else mine.unshift(editing = { id: 'm' + Date.now(), ...v });
   load(editing.id); saveMine(); $('tabs').close(); showHome(false);
 };
+
+/* ---------- 조율기 ---------- */
+let heardCents = [], tuned = {}, tuneAt = 0;
+async function openTuner() {
+  tuned = {}; heardCents = []; drawTuner(null); $('tuner').showModal();
+  try { await micOn('tune'); if (!$('tuner').open) micOff(); } catch (e) { $('tmsg').textContent = micError(e); }
+}
+function drawTuner(now) {
+  $('tkeys').replaceChildren(...KEYS.map((m, i) => {
+    const { text, dots } = label(m), c = tuned[m], s = el('span', c === undefined ? '' : Math.abs(c) <= 8 ? 'ok' : 'off');
+    s.append(el('i', '', '•'.repeat(dots)), text);
+    s.style.height = 40 + (8 - Math.abs(i - 8)) * 5 + 'px';
+    if (now === m) s.classList.add('now');
+    return s;
+  }));
+}
+function tuneStep(now) {
+  if (now - tuneAt < 60) return;
+  tuneAt = now;
+  const { an, data, hz } = mic;
+  an.getFloatFrequencyData(data);
+  let k = 0;
+  for (let i = Math.floor(235 / hz), top = -68; i < 1450 / hz; i++) if (data[i] > top) { top = data[i]; k = i; }
+  if (!k) { heardCents = []; return; }
+  const [a, b, c] = [data[k - 1], data[k], data[k + 1]], f = (k + (a - c) / (2 * (a - 2 * b + c))) * hz, midi = 69 + 12 * Math.log2(f / 440);
+  const m = KEYS.reduce((x, y) => Math.abs(y - midi) < Math.abs(x - midi) ? y : x), cents = (midi - m) * 100;
+  if (Math.abs(cents) > 95) return;
+  if (heardCents[0]?.m !== m) heardCents = [];
+  heardCents.push({ m, cents }); if (heardCents.length > 7) heardCents.shift();
+  if (heardCents.length < 4) return;
+  const v = Math.round(heardCents.map(h => h.cents).sort((x, y) => x - y)[heardCents.length >> 1]);
+  tuned[m] = v;
+  const { text, dots } = label(m);
+  $('tname').replaceChildren(el('i', '', '•'.repeat(dots)), text); $('tneedle').style.left = 50 + Math.max(-50, Math.min(50, v)) + '%';
+  $('tmsg').textContent = Math.abs(v) <= 8 ? '잘 맞아요' : v < 0 ? `${-v}센트 낮아요. 건반을 위쪽(받침 쪽)으로 밀어 짧게 하세요` : `${v}센트 높아요. 건반을 아래로 당겨 길게 하세요`;
+  $('tuner').classList.toggle('good', Math.abs(v) <= 8);
+  drawTuner(m);
+}
+$('tunebtn').onclick = openTuner;
+$('again').onclick = () => { $('result').close(); goto(LEAD); setPlay(true); };
+$('other').onclick = () => { $('result').close(); showHome(true); };
+$('tuner').addEventListener('close', micOff);
 
 /* ---------- 설치 안내와 백업 ---------- */
 const alone = navigator.standalone || matchMedia('(display-mode:standalone)').matches;
@@ -690,7 +804,7 @@ $('chord').onchange = e => { song.opt.chord = e.target.checked; retune(); };
 $('down').onclick = () => { song.opt.shift--; retune(); };
 $('up').onclick = () => { song.opt.shift++; retune(); };
 $('title').onchange = e => { song.title = e.target.value.trim() || song.title; $('name').textContent = song.title; saveMine(); };
-$('listen').onclick = () => { $('tune').close(); goto(LEAD); preview = true; setPlay(true); };
+$('listen').onclick = () => { $('tune').close(); preview = true; goto(LEAD); setPlay(true); };
 
 showTines(cfg.tines); load(cfg.song); showHome(true);
 document.fonts?.load('600 16px "IBM Plex Sans KR"', '1도').then(() => { bodyKey = ''; dirty = true; }, () => {});
