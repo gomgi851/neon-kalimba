@@ -51,7 +51,7 @@ function parseTab(text, bpm) {
 /* ---------- 저장 ---------- */
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
-const cfg = { tines: true, width: 100, shiftx: 50, zoom: 120, size: 46, vol: 80, label: 'num', level: '', cat: '전체', fav: [], guide: false, voice: 'wood', wait: false, song: 'butterfly', ...read('kalimba.cfg', {}) };
+const cfg = { tines: true, width: 100, shiftx: 50, zoom: 120, size: 46, vol: 80, label: 'num', level: '', cat: '전체', fav: [], guide: false, swipe: false, voice: 'wood', wait: false, song: 'butterfly', ...read('kalimba.cfg', {}) };
 const mine = read('kalimba.songs', []);
 const saveCfg = () => write('kalimba.cfg', cfg);
 const saveMine = () => write('kalimba.songs', mine) || say('저장 공간이 부족해 다음에 열면 사라질 수 있어요');
@@ -495,7 +495,10 @@ cv.addEventListener('pointerdown', e => {
 cv.addEventListener('pointermove', e => {
   const f = fingers.get(e.pointerId);
   if (!f) return;
-  if ('i' in f) return;   // 누른 채 미끄러져도 옆 건반은 울리지 않는다
+  if ('i' in f) {   // '쓸어서 치기'를 켰을 때만 지나가는 건반이 울린다
+    if (cfg.swipe) { const i = laneAt(e); if (i !== f.i) { f.i = i; if (i >= 0) pluck(i); } }
+    return;
+  }
   const dy = e.clientY - cv.getBoundingClientRect().top - f.y;
   if (Math.abs(dy) > 8 || f.moved) { f.moved = true; setPlay(false); goto(Math.max(LEAD, Math.min(total, f.pos + dy / cfg.zoom))); }
 });
@@ -598,6 +601,7 @@ if (!VOICES[cfg.voice]) cfg.voice = 'wood';
 $('voice').replaceChildren(...Object.entries(VOICES).map(([k, v]) => new Option(v.name, k)));
 $('voice').value = cfg.voice;
 $('voice').onchange = e => { cfg.voice = e.target.value; saveCfg(); audio(); warm(); [60, 67, 72, 76].forEach((m, i) => sound(m, i * .16)); };
+$('swipe').checked = cfg.swipe; $('swipe').onchange = e => { cfg.swipe = e.target.checked; saveCfg(); };
 $('guide').checked = cfg.guide; $('guide').onchange = e => { cfg.guide = e.target.checked; saveCfg(); };
 $('wait').checked = cfg.wait; $('wait').onchange = e => { cfg.wait = e.target.checked; need = null; if (cfg.wait && !mic) showTines(true); saveCfg(); };
 addEventListener('keydown', e => {
