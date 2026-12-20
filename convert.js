@@ -4,6 +4,7 @@ const Convert = (() => {
   const RATE = 22050, HOP = 256, WIN = RATE * 2 - HOP, OVER = 30 * HOP, STEP = WIN - OVER, KEEP = 142;
   const LOW = 60, HIGH = 88, SCALE = new Set([0, 2, 4, 5, 7, 9, 11]);
   const mod12 = p => ((p % 12) + 12) % 12;
+  const JOIN = .06, SLIDE = .1, FRAG = .18, HOOK = 48;
   let ready;
 
   function loadScript(src) {
@@ -133,6 +134,9 @@ const Convert = (() => {
     } catch { throw new Error('decode'); }
   }
 
+  // 배음 때문에 잘못 잡힌 윗음 제거
+  const clean = ns => ns.filter(n => !ns.some(m => Math.abs(m[0] - n[0]) < .06 && [12, 19, 24, 28].includes(n[2] - m[2]) && m[3] > n[3] * 1.35));
+
   // 주선율 찾기: 크고 높은 음을 자연스럽게 잇는 경로를 고른다
   function melody(ns) {
     const best = [], from = [];
@@ -155,7 +159,25 @@ const Convert = (() => {
     return path;
   }
 
-  function autoShift(ns) {
+  // 노래를 받아 적으면 생기는 부스러기를 정리한다: 한 음이 떨림 때문에 잘게 끊긴 것, 음 사이를 미끄러지며 스친 짧은 음.
+  function tidy(mel) {
+    let out = [];
+    for (const n of mel) {
+      const k = out.at(-1);
+      if (k && k[2] === n[2] && n[0] - (k[0] + k[1]) < JOIN && Math.min(k[1], n[1]) < FRAG) { out[out.length - 1] = [k[0], Math.max(k[1], n[0] + n[1] - k[0]), k[2], Math.max(k[3], n[3])]; continue; }
+      out.push(n);
+    }
+    out = out.filter((n, i) => {
+      const a = out[i - 1], b = out[i + 1];
+      if (!a || !b || n[1] >= SLIDE) return true;
+      const glued = n[0] - (a[0] + a[1]) < .05 && b[0] - (n[0] + n[1]) < .05;
+      const between = Math.min(Math.abs(n[2] - a[2]), Math.abs(n[2] - b[2])) <= 2;
+      return !(glued && between);
+    });
+    return out;
+  }
+
+  function autoShift(ns, key) {
     let best = 0, score = -Infinity;
     const all = ns.reduce((s, n) => s + Math.min(n[1], 1) + .1, 0) || 1;
     for (let s = -36; s <= 36; s++) {
@@ -165,18 +187,31 @@ const Convert = (() => {
         v += w * ((SCALE.has(mod12(p)) ? 1 : 0) - (p < LOW || p > HIGH ? .6 : 0) - Math.abs(p - 73) * .004);
       }
       v = v / all - Math.abs(s) * .0005;
+      if (key !== undefined && mod12(s - key)) continue;
       if (v > score) { score = v; best = s; }
     }
-    return best;
+    // 같은 조 안에서 옥타브를 다시 고른다: 멜로디의 가운데가 칼림바 가운데(가온 도 위 라~도)에 오게.
+    // 맨 위로 몰리면 넘친 음이 아래로 접히면서 선율이 틀어진다.
+    let pick = best, cost = Infinity;
+    for (const o of [-24, -12, 0, 12, 24]) {
+      const sh = best + o, ps = [];
+      let out = 0;
+      for (const n of ns) { const p = n[2] + sh, w = Math.min(n[1], 1) + .1; if (p < LOW || p > HIGH) out += w; ps.push(p); }
+      ps.sort((a, b) => a - b);
+      const c = out / all * 4 + Math.abs(ps[ps.length >> 1] - 71) / 12;
+      if (c < cost) { cost = c; pick = sh; }
+    }
+    return pick;
   }
 
   function arrange(raw, opt) {
-    const floor = .62 - opt.dens * .0045;
-    let ns = raw.filter(n => n[3] >= floor);
-    // 배음 때문에 잘못 잡힌 윗음 제거
-    ns = ns.filter(n => !ns.some(m => Math.abs(m[0] - n[0]) < .06 && [12, 19, 24, 28].includes(n[2] - m[2]) && m[3] > n[3] * 1.35));
+    const floor = .62 - opt.dens * .0045, from = opt.from ?? 0, to = opt.to ?? Infinity;
+    const part = from > 0 || to < Infinity;
+    // 구간만 쓸 때도 조는 노래 전체로 정한다 (짧은 구간만 보면 조를 잘못 고르기 쉽다)
+    const key = part ? autoShift(tidy(melody(clean(raw.filter(n => n[3] >= floor))))) : undefined;
+    let ns = clean(raw.filter(n => n[3] >= floor && n[0] >= from && n[0] < to));
     if (!ns.length) return { notes: [], snapped: 0 };
-    let mel = melody(ns);
+    let mel = tidy(melody(ns));
     if (opt.gap) {   // 쉬운 악보: 너무 빨리 이어지는 음은 큰 음 하나만 남긴다
       const keep = [];
       for (const n of mel) {
@@ -186,7 +221,7 @@ const Convert = (() => {
       }
       mel = keep;
     }
-    const shift = autoShift(mel) + opt.shift;
+    const shift = autoShift(mel, key) + opt.shift;
     let snapped = 0;
     const fit = p => {
       while (p < LOW) p += 12;
@@ -212,5 +247,42 @@ const Convert = (() => {
     return { notes: out, snapped };
   }
 
-  return { fromAudio, fromMidi, arrange };
+  // 후렴 찾기: 노래에서 가장 많이 되풀이되는 선율 조각이 몰려 있는 구간을 고른다.
+  // 받아 적기가 완벽하지 않으니 음 높이 대신 '음 사이 간격' 5개를 한 조각으로 보고, 8초 넘게 떨어져 다시 나오면 되풀이로 센다.
+  function chorus(raw, len = 45, size = HOOK) {
+    const mel = tidy(melody(raw.filter(n => n[3] >= .35)));
+    if (mel.length < 40) return null;
+    const W = 5, key = i => mel.slice(i, i + W + 1).map((n, k, a) => k ? n[2] - a[k - 1][2] : 0).join();
+    const at = new Map();
+    for (let i = 0; i + W < mel.length; i++) { const k = key(i); if (!at.has(k)) at.set(k, []); at.get(k).push(i); }
+    const rep = mel.map((n, i) => i + W < mel.length ? at.get(key(i)).filter(j => Math.abs(mel[j][0] - n[0]) > 8).length : 0);
+    let best = null, score = -1;
+    for (let i = 0; i < mel.length; i++) {
+      let v = 0;
+      for (let j = i; j < mel.length && mel[j][0] < mel[i][0] + len; j++) v += rep[j];
+      if (v > score) { score = v; best = i; }
+    }
+    if (!score) return null;
+    // 시작은 그 앞부분에서 숨을 쉬고 시작하는, 가장 많이 되풀이되는 소절 머리(대개 후렴 첫 소절)로 옮긴다
+    let head = best, hv = -1;
+    for (let j = best; j < mel.length && mel[j][0] < mel[best][0] + 12; j++) {
+      const rest = j ? mel[j][0] - (mel[j - 1][0] + mel[j - 1][1]) : 1;
+      const v = rep[j] + 2 * Math.min(Math.max(rest, 0), 1);
+      if (v > hv) { hv = v; head = j; }
+    }
+    best = head;
+    const from = Math.max(0, mel[best][0] - .2);
+    // 끝: 후렴 길이쯤에서 쉬는 곳. 마지막 소절을 자르기보다는 조금 길게 잡는 쪽으로 (뒤쪽 쉼에 가산점)
+    let to = from + size, v = -1;
+    for (let j = best + 1; j < mel.length; j++) {
+      const t = mel[j][0];
+      if (t < from + size * .85) continue;
+      if (t > from + size * 1.2) break;
+      const end = mel[j - 1][0] + mel[j - 1][1], g = t - end, sc = g + .04 * (t - from);
+      if (g > .3 && sc > v) { v = sc; to = end + .05; }
+    }
+    return { from: +from.toFixed(2), to: +to.toFixed(2) };
+  }
+
+  return { fromAudio, fromMidi, arrange, chorus };
 })();

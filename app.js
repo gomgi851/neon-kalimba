@@ -794,7 +794,7 @@ function restore(text) {
     if (typeof s.id !== 'string' || typeof s.title !== 'string' || (!raw && !tab) || all().some(x => x.id === s.id)) continue;
     const base = { id: s.id.slice(0, 40), title: s.title.slice(0, 60) };
     mine.push(tab ? { ...base, tab, bpm: Math.min(240, Math.max(50, +s.bpm || 100)) }
-      : { ...base, raw, opt: { dens: Math.min(100, Math.max(0, +s.opt?.dens || 0)), chord: !!s.opt?.chord, ...([0, 1, 2].includes(s.opt?.level) ? { level: s.opt.level, gap: PRESETS[s.opt.level].gap } : {}), shift: Math.max(-24, Math.min(24, Math.round(+s.opt?.shift || 0))) } });
+      : { ...base, raw, opt: { dens: Math.min(100, Math.max(0, +s.opt?.dens || 0)), chord: !!s.opt?.chord, ...([0, 1, 2].includes(s.opt?.level) ? { level: s.opt.level, gap: PRESETS[s.opt.level].gap } : {}), ...(Number.isFinite(+s.opt?.from) && Number.isFinite(+s.opt?.to) && +s.opt.to > +s.opt.from && +s.opt.from >= 0 ? { from: +s.opt.from, to: +s.opt.to, hook: !!s.opt.hook } : {}), shift: Math.max(-24, Math.min(24, Math.round(+s.opt?.shift || 0))) } });
     n++;
   }
   saveMine(); showHome(true);
@@ -825,6 +825,7 @@ $('file').onchange = async e => {
     if (stop) throw new Error('cancel');
     const s = { id: 'm' + Date.now(), title: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || '내 노래', raw, opt: { ...PRESETS[1], level: 1, shift: 0 } };
     if (midi) s.opt.dens = 100;
+    else { const c = Convert.chorus(raw); if (c) Object.assign(s.opt, c, { hook: true }); }   // 음원은 후렴만 먼저 (구간은 악보 다듬기에서 바꿀 수 있다)
     if (!build(s).notes.length) { s.opt.dens = 100; s.opt.gap = 0; if (!build(s).notes.length) throw new Error('empty'); }
     mine.unshift(s); saveMine(); load(s.id); $('busy').close(); showHome(false); openTune();
   } catch (err) {
@@ -835,11 +836,33 @@ $('file').onchange = async e => {
 function failed(t) { $('err').textContent = t; $('err').hidden = false; $('home').scrollTop = 0; }
 function info() {
   $('info').textContent = !notes.length ? '남은 음이 없어요. 음 개수를 오른쪽으로 옮겨 보세요.'
-    : `난이도 ${LEVELS[song.level]}, 음 ${notes.length}개. 칼림바에 맞는 조로 자동으로 옮겼어요.` + (song.snapped ? ` 17키에 없는 반음 ${song.snapped}개는 바로 아래 음으로 바꿨어요.` : '');
+    : `난이도 ${LEVELS[song.level]}, 음 ${notes.length}개${song.opt?.to ? ` (${clock(song.opt.from)}~${clock(song.opt.to)} 구간)` : ''}. 칼림바에 맞는 조로 자동으로 옮겼어요.` + (song.snapped ? ` 17키에 없는 반음 ${song.snapped}개는 바로 아래 음으로 바꿨어요.` : '');
   $('semi').textContent = (song.opt.shift > 0 ? '+' : '') + song.opt.shift;
 }
 function pickLevel() { for (const b of document.querySelectorAll('#levels button')) b.setAttribute('aria-pressed', +b.dataset.l === song.opt.level); }
-function openTune() { pickLevel(); $('title').value = song.title; paint($('dens'), song.opt.dens); $('chord').checked = song.opt.chord; info(); $('tune').showModal(); }
+const rawLen = s => Math.ceil(Math.max(...s.raw.map(n => n[0] + n[1])));
+function showPart() {
+  const L = rawLen(song), f = song.opt.from ?? 0, t = Math.min(song.opt.to ?? L, L), whole = f <= 0 && t >= L;
+  for (const [id, v] of [['pfrom', f], ['pto', t]]) { $(id).max = L; paint($(id), Math.round(v)); }
+  $('pfromt').textContent = clock(f); $('ptot').textContent = clock(t);
+  $('alllen').textContent = clock(L); $('hooklen').textContent = song.opt.hook ? `${clock(f)}~${clock(t)}` : '자동으로 찾기';
+  for (const b of document.querySelectorAll('#parts button')) b.setAttribute('aria-pressed', b.dataset.p === 'all' ? whole : !whole && !!song.opt.hook);
+}
+function setPart(f, t, hook = false) {
+  const L = rawLen(song);
+  song.opt.hook = hook;
+  if (f <= 0 && t >= L) { delete song.opt.from; delete song.opt.to; } else { song.opt.from = Math.max(0, f); song.opt.to = Math.min(L, t); }
+  showPart(); retune();
+}
+for (const b of document.querySelectorAll('#parts button')) b.onclick = () => {
+  if (b.dataset.p === 'all') return setPart(0, Infinity);
+  const c = Convert.chorus(song.raw);
+  if (!c) { say('후렴을 찾지 못했어요. 시작과 끝을 직접 정해 보세요'); return; }
+  setPart(c.from, c.to, true);
+};
+$('pfrom').oninput = e => { const t = song.opt.to ?? rawLen(song); setPart(Math.min(+e.target.value, t - 5), t); };
+$('pto').oninput = e => { const f = song.opt.from ?? 0; setPart(f, Math.max(+e.target.value, f + 5)); };
+function openTune() { showPart(); pickLevel(); $('title').value = song.title; paint($('dens'), song.opt.dens); $('chord').checked = song.opt.chord; info(); $('tune').showModal(); }
 function retune() { load(song.id, true); saveMine(); info(); }
 for (const b of document.querySelectorAll('#levels button')) b.onclick = () => {
   const l = +b.dataset.l;

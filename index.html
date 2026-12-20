@@ -219,7 +219,10 @@ progress::-webkit-progress-bar{background:#2a1f52;border-radius:2px}progress::-w
   <p class="note" id="info"></p>
   <p><input id="title" type="text" maxlength="60" aria-label="노래 이름"></p>
   <div id="levels" class="seg" role="group" aria-label="난이도"><button data-l="0">쉬움<small>큰 음만 천천히</small></button><button data-l="1">보통<small>멜로디 전부</small></button><button data-l="2">어려움<small>멜로디와 반주</small></button></div>
+  <div id="parts" class="seg" role="group" aria-label="구간"><button data-p="all">전체<small id="alllen"></small></button><button data-p="hook">후렴만<small id="hooklen">자동으로 찾기</small></button></div>
   <details><summary>세밀하게 조절</summary>
+  <label class="row"><span>시작<small id="pfromt"></small></span><input id="pfrom" type="range" min="0" step="1"></label>
+  <label class="row"><span>끝<small id="ptot"></small></span><input id="pto" type="range" min="0" step="1"></label>
   <label class="row"><span>음 개수<small>너무 복잡하면 왼쪽, 음이 빠졌으면 오른쪽</small></span><input id="dens" type="range" min="0" max="100"></label>
   <label class="row"><span>반주 음 넣기<small>양손으로 칠 수 있게 낮은 음을 하나 더해요</small></span><input id="chord" type="checkbox"></label>
   </details>
