@@ -128,7 +128,7 @@ function sound(m, delay = 0) {
 }
 
 /* ---------- 상태 ---------- */
-let song, notes = [], total = 1, pos = -1, cue = 0, playing = false, speed = 1, A = null, B = null, hit = new Float64Array(17), need = null, dirty = true, lock;
+let song, notes = [], total = 1, pos = -1, cue = 0, playing = false, speed = 1, A = null, B = null, hit = new Float64Array(17), need = null, dirty = true, lock, free = false;
 const LEAD = -1;
 
 const all = () => [...mine, ...SONGS];
@@ -138,6 +138,7 @@ function build(s) {
   return Convert.arrange(s.raw, s.opt);
 }
 function load(id, keep) {
+  free = false; document.body.classList.remove('free');
   song = all().find(s => s.id === id) || SONGS[0];
   const b = build(song); song.level = song.opt?.level ?? level(b.notes);
   notes = b.notes.map((n, i, all) => {   // 같은 건반의 다음 음과 겹치지 않게 자른다
@@ -154,6 +155,7 @@ function load(id, keep) {
 const clock = s => { s = Math.max(0, Math.floor(s)); return `${s / 60 | 0}:${String(s % 60).padStart(2, '0')}`; };
 function goto(t) { pos = t; cue = notes.findIndex(n => n[0] >= t - 1e-6); if (cue < 0) cue = notes.length; need = null; startRun(t <= LEAD && !preview); dirty = true; }
 async function setPlay(v) {
+  if (free) v = false;   // 자유 연주에는 흘러갈 악보가 없다
   if (v === playing) return;
   playing = v; dirty = true; if (!v) preview = false;
   document.body.classList.toggle('wide', v && innerHeight <= 480);   // 가로 화면에서는 연주 중 메뉴를 숨긴다
@@ -527,6 +529,7 @@ cv.addEventListener('pointermove', e => {
     if (cfg.swipe) { const k = lanesAt(e); k.filter(i => !f.i.includes(i)).forEach(pluck); f.i = k; }
     return;
   }
+  if (free) return;
   const dy = e.clientY - cv.getBoundingClientRect().top - f.y;
   if (Math.abs(dy) > 8 || f.moved) { f.moved = true; setPlay(false); goto(Math.max(LEAD, Math.min(total, f.pos + dy / cfg.zoom))); }
 });
@@ -702,7 +705,12 @@ function renderList() {
   }));
 }
 $('find').oninput = renderList;
-$('free').onclick = () => { showHome(false); showTines(true); };
+$('free').onclick = () => { showHome(false); freePlay(); };
+// 자유 연주: 악보 없이 건반만
+function freePlay() {
+  setPlay(false); free = true; notes = []; total = 1; need = null; A = B = null; abLabel(); goto(LEAD);
+  $('name').textContent = '자유 연주'; document.body.classList.add('free'); showTines(true); dirty = true;
+}
 
 $('level').value = cfg.level; $('level').onchange = e => { cfg.level = e.target.value; saveCfg(); renderList(); };
 
