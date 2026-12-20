@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>칼림바 따라치기</title>
+<meta name="claude:search" content="A practice app for the 17-key kalimba, in Korean, with a dark violet neon look. Glowing notes fall down 17 lanes and burst into light on a metal kalimba that can be played by touch or hidden, with width controls to line up with a real instrument. Has 55 public-domain songs by type and difficulty, speed, A-B loop and wait mode, and turns audio, MIDI or a number tab into a kalimba score on the device. Similar to Synthesia, for thumb piano.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#04020c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="칼림바">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=Tilt+Neon&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#04020c;--panel:#0e0824;--line:#33265f;--ink:#f3eeff;--dim:#aa9fcb;--v:#b78cff;--b:#8aa6ff;--m:#ff3d84}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;display:flex;flex-direction:column;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;min-width:44px;border:0;border-radius:10px;background:none;padding:0 10px;cursor:pointer;white-space:nowrap}
+button svg{width:22px;height:22px;display:block;margin:auto;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+
+/* 연주 화면 */
+header{background:#070416;border-bottom:1px solid #1d1440;display:flex;align-items:center;gap:2px 10px;flex-wrap:wrap;padding:max(2px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 2px max(10px,env(safe-area-inset-left))}
+h1{font-size:16px;font-weight:500;line-height:1.2;margin:0;flex:1 1 130px}
+#song{display:flex;align-items:center;gap:6px;max-width:100%;padding:0 6px 0 0}
+#song svg{flex:none;margin:0}#song span{overflow:hidden;text-overflow:ellipsis}
+.seek{flex:3 1 170px;display:flex;align-items:center;gap:10px;font-size:13px;font-variant-numeric:tabular-nums;color:var(--dim)}
+nav{display:flex;gap:2px}nav button{color:var(--dim);font-size:14px;font-weight:500;font-variant-numeric:tabular-nums}
+nav button:hover{color:var(--ink)}
+nav [aria-pressed=true]{color:#e6d6ff;filter:drop-shadow(0 0 6px var(--v))}
+#play{color:var(--ink);width:44px;padding:0;border-radius:50%;border:1.5px solid var(--v);box-shadow:0 0 14px #9a5cff99,inset 0 0 10px #9a5cff66;margin:0 4px}
+#play svg{fill:currentColor;stroke:none;width:20px}
+input[type=range]{-webkit-appearance:none;appearance:none;background:none;width:100%;height:44px;margin:0;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(90deg,var(--v) var(--p,0%),#33265f var(--p,0%))}
+input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:#33265f}
+input[type=range]::-moz-range-progress{height:3px;background:var(--v)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#fff;margin-top:-6.5px;box-shadow:0 0 12px 3px #a76bffcc}
+main{flex:1;min-height:0;position:relative;scroll-padding:0 env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
+#stage{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.strip{position:absolute;top:0;left:0;right:0;background:#0b0620f2;border-bottom:1px solid var(--line);padding:2px max(16px,env(safe-area-inset-right)) 2px max(16px,env(safe-area-inset-left));display:flex;flex-wrap:wrap;gap:0 24px}
+.strip label{display:flex;align-items:center;gap:14px;flex:1 1 220px;white-space:nowrap;font-size:14px}
+.strip p{flex-basis:100%;margin:0 0 8px;font-size:13px;color:var(--dim)}
+.wide header,.wide .strip{display:none}
+
+/* 홈 */
+#home{position:fixed;inset:0;z-index:5;background:var(--bg);overflow-y:auto;overscroll-behavior:contain}
+.sign{position:relative;height:clamp(190px,44vh,400px);background:linear-gradient(#04020c,#0a0522 60%,#1b0c48);display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:env(safe-area-inset-top)}
+#hero{position:absolute;inset:0;width:100%;height:100%}
+.neon{position:relative;margin:0;font:400 clamp(60px,15vw,132px)/1 "Tilt Neon","IBM Plex Sans KR",sans-serif;color:#fdf8ff;text-shadow:0 0 3px #fff,0 0 12px #cf9dff,0 0 30px #a356ff,0 0 70px #7a2bff;animation:on 1.3s linear}
+@keyframes on{0%,9%,14%,30%{opacity:.16}10%,13%,31%,44%{opacity:1}46%,50%{opacity:.4}52%,to{opacity:1}}
+.sign p{position:relative;margin:10px 0 0;color:#d9ccf7;font-size:16px;text-shadow:0 0 12px #04020c,0 0 4px #04020c}
+.wrap{max-width:1180px;margin:auto;padding:20px max(16px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.make{display:flex;flex-wrap:wrap;gap:10px}.make button{flex:1 1 150px}.make .main{flex:2 1 260px}
+.main{min-height:50px;font-weight:600;color:#fff;border:1.5px solid var(--m);background:#ff3d841f;box-shadow:0 0 18px #ff3d8466,inset 0 0 16px #ff3d8440}
+.main:hover{background:#ff3d8438}.main:active{background:#ff3d8455}
+.ghost{min-height:50px;border:1px solid var(--line);background:#0e0824}.ghost:hover{border-color:var(--v)}
+button:disabled{opacity:.4}
+.note{font-size:14px;color:var(--dim);margin:10px 0 0}.bad{color:#ff8db5}
+.filters{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px;align-items:center}
+.scroll{overflow-x:auto;display:flex;gap:4px;flex:1 1 320px;scrollbar-width:none}.scroll::-webkit-scrollbar{display:none}
+#cats button{flex:none;color:var(--dim);border-radius:22px;padding:0 14px;border:1px solid transparent}
+#cats [aria-pressed=true]{color:#fff;border-color:var(--v);background:#b78cff1c}
+#find{flex:1 1 150px}#level{flex:1 1 130px;width:auto}
+select,input[type=text],input[type=search]{-webkit-appearance:none;appearance:none;height:44px;border-radius:10px;border:1px solid var(--line);background:#0a0619;padding:0 12px;width:100%;-webkit-user-select:text;user-select:text}
+select{background:#0a0619 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23aa9fcb' stroke-width='1.6'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center;padding-right:36px}
+::placeholder{color:#8378a6}
+#list{list-style:none;margin:12px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px}
+#list li{display:flex;flex-direction:column;background:var(--panel);border:1px solid #21174a;border-radius:14px;overflow:hidden}
+#list li:hover{border-color:#6f4bc4}#list li:has([aria-current]){border-color:var(--v);box-shadow:0 0 18px #9a5cff55}
+.card{display:block;width:100%;flex:1;text-align:left;padding:14px;border-radius:14px;outline-offset:-3px}
+.card svg{width:100%;height:46px;margin:0 0 10px;stroke:none;fill:#c893ff}.card .r{fill:var(--b)}
+.card strong{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.meta{display:flex;gap:10px;font-size:13px;color:var(--dim);margin-top:2px}.meta em{font-style:normal;font-weight:600}
+.lv0{color:#8ce6d0}.lv1{color:#ffd27a}.lv2{color:#ff86b2}
+.acts{display:flex;border-top:1px solid #21174a}.acts button{flex:1;font-size:14px;color:var(--dim)}
+
+/* 창 */
+dialog{border:1px solid var(--line);padding:0;margin:auto;background:#0c0720;color:var(--ink);border-radius:18px;width:min(540px,calc(100vw - 24px));max-height:calc(100% - 24px);overflow:auto;overscroll-behavior:contain;box-shadow:0 0 60px #6b2bff44}
+dialog::backdrop{background:#020108c9}
+dialog>div{padding:14px 20px 20px}
+dialog h2{font-size:20px;font-weight:600;line-height:1.3;margin:0;flex:1}
+.top{display:flex;align-items:center;margin:0 -10px 4px 0}
+dialog .main{width:100%;margin-top:12px}
+.row{display:flex;align-items:center;gap:16px;justify-content:space-between;border-top:1px solid #21174a;min-height:58px;padding:7px 0}
+.row>span{flex:1 1 40%}.row small{display:block;font-size:13px;line-height:1.4;color:var(--dim)}
+.row input[type=range],.row select{flex:1 1 50%}
+.step button{border:1px solid var(--line)}.step b{min-width:34px;text-align:center;font-weight:600}
+input[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;width:50px;height:30px;margin:0;border-radius:15px;background:#2a1f52;position:relative;cursor:pointer}
+input[type=checkbox]::after{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#cfc5ea;top:3px;left:3px;transition:left .15s}
+input[type=checkbox]:checked{background:#9a5cff;box-shadow:0 0 14px #9a5cff99}input[type=checkbox]:checked::after{left:23px;background:#fff}
+textarea{font:inherit;color:inherit;width:100%;border-radius:10px;border:1px solid var(--line);background:#0a0619;padding:10px 12px;resize:vertical;-webkit-user-select:text;user-select:text}
+progress{-webkit-appearance:none;appearance:none;width:100%;height:4px;display:block;margin:18px 0;border:0;border-radius:2px;background:#2a1f52;box-shadow:0 0 18px #9a5cff66}
+progress::-webkit-progress-bar{background:#2a1f52;border-radius:2px}progress::-webkit-progress-value{background:#c893ff;border-radius:2px}progress::-moz-progress-bar{background:#c893ff}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:#0c0720f2;border:1px solid var(--v);border-radius:10px;padding:8px 16px;font-size:14px;width:max-content;max-width:calc(100% - 24px);pointer-events:none}
+@media(max-height:480px){header{flex-wrap:nowrap;padding-bottom:1px;padding-top:max(1px,env(safe-area-inset-top))}.neon{font-size:84px}}
+@media(max-width:620px){h1{flex-basis:100%}.seek{order:3;flex-basis:100%}nav{order:2;flex:1;justify-content:space-between}}
+@media(max-width:700px) and (max-height:480px){h1{flex:0 0 44px}h1 span{display:none}.seek{order:0;flex:1 1 80px}nav{order:2;flex:none}nav button{padding:0 4px}}
+@media(max-width:360px){nav{gap:0}nav button{min-width:38px;padding:0 2px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<section id="home" aria-label="노래 고르기">
+  <div class="sign">
+    <canvas id="hero" aria-hidden="true"></canvas>
+    <h2 class="neon">Kalimba</h2>
+    <p>떨어지는 빛을 따라 치는 17키 칼림바</p>
+  </div>
+  <div class="wrap">
+    <div class="make">
+      <button class="main" id="add">내 음원으로 악보 만들기</button>
+      <button class="ghost" id="paste">숫자 악보 붙여넣기</button>
+      <button class="ghost" id="free">자유 연주</button>
+    </div>
+    <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac,.mid,.midi" hidden>
+    <p class="note">mp3, m4a, wav, MIDI. 파일은 이 기기 안에서만 변환돼요. 악기가 적은 음원일수록 정확해요.</p>
+    <p class="note bad" id="err" role="alert" hidden></p>
+    <div class="filters">
+      <div id="cats" class="scroll" role="group" aria-label="종류"></div>
+      <input id="find" type="search" placeholder="노래 찾기" aria-label="노래 찾기">
+      <select id="level" aria-label="난이도"><option value="">모든 난이도</option><option value="0">쉬움</option><option value="1">보통</option><option value="2">어려움</option></select>
+    </div>
+    <p class="note" id="count" role="status"></p>
+    <ul id="list"></ul>
+  </div>
+</section>
+
+<header>
+  <h1><button id="song" aria-label="노래 고르기로 돌아가기"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span id="name">칼림바 따라치기</span></button></h1>
+  <div class="seek"><span id="now">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="재생 위치"><span id="len">0:00</span></div>
+  <nav>
+    <button id="back" aria-label="처음으로"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
+    <button id="play" aria-label="재생"><svg viewBox="0 0 24 24"><path id="playicon" d="M7 4v16l13-8z"/></svg></button>
+    <button id="ab" aria-label="구간 반복">A-B</button>
+    <button id="speed" aria-label="빠르기">100%</button>
+    <button id="tines" aria-label="칼림바 보이기" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M3 4h18M5 4v7M8.5 4v10M12 4v15M15.5 4v10M19 4v7"/></svg></button>
+    <button id="fit" aria-label="폭 맞추기" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 5v14M21 5v14M7 12h10M9.5 9 7 12l2.5 3M14.5 9l2.500 3-2.500 3"/></svg></button>
+    <button id="gear" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button>
+  </nav>
+</header>
+<main>
+  <canvas id="stage" role="img" aria-label="떨어지는 칼림바 악보와 17개 건반. 건반을 누르면 소리가 납니다."></canvas>
+  <div id="strip" class="strip" hidden>
+    <label>폭 <input id="width" type="range" min="35" max="100"></label>
+    <label>좌우 <input id="shiftx" type="range" min="0" max="100"></label>
+    <p>줄 간격이 앞에 둔 칼림바의 건반과 맞을 때까지 움직이세요.</p>
+  </div>
+  <div id="pace" class="strip" hidden><label>빠르기 <input id="rate" type="range" min="30" max="150" step="5" value="100"></label></div>
+  <div id="toast" role="status" hidden></div>
+</main>
+
+<dialog id="tabs" aria-labelledby="tabt"><div>
+  <div class="top"><h2 id="tabt">숫자 악보</h2><button data-close aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <p><input id="tabname" type="text" maxlength="60" placeholder="노래 이름" aria-label="노래 이름"></p>
+  <textarea id="tabtext" rows="5" aria-label="숫자 악보" placeholder="1 1 5 5 6 6 5 -"></textarea>
+  <p class="note">높은 음은 1' 또는 1°, 더 높은 음은 1''. 같이 치는 음은 (1 3 5), 길게 끄는 음은 뒤에 -, 쉼표는 0. 숫자 악보에는 박자가 없어서 모두 한 박으로 나와요.</p>
+  <label class="row"><span>빠르기</span><input id="bpm" type="range" min="50" max="240"></label>
+  <p class="note" id="tabinfo" role="status"></p>
+  <p><button class="main" id="tabsave">저장하고 열기</button></p>
+</div></dialog>
+
+<dialog id="busy" aria-labelledby="busyt"><div>
+  <h2 id="busyt">칼림바 악보로 바꾸는 중</h2>
+  <progress id="bar" max="1" value="0"></progress>
+  <p class="note" id="step">준비 중</p>
+  <p class="note">끝날 때까지 화면을 켜 두세요.</p>
+  <p><button class="ghost" id="cancel">취소</button></p>
+</div></dialog>
+
+<dialog id="tune" aria-labelledby="tunet"><div>
+  <div class="top"><h2 id="tunet">악보 다듬기</h2><button data-close aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <p class="note" id="info"></p>
+  <p><input id="title" type="text" maxlength="60" aria-label="노래 이름"></p>
+  <label class="row"><span>음 개수<small>너무 복잡하면 왼쪽, 음이 빠졌으면 오른쪽</small></span><input id="dens" type="range" min="0" max="100"></label>
+  <label class="row"><span>반주 음 넣기<small>양손으로 칠 수 있게 낮은 음을 하나 더해요</small></span><input id="chord" type="checkbox"></label>
+  <div class="row step"><span>조옮김<small>멜로디가 이상하게 들리면 바꿔 보세요</small></span><button id="down" aria-label="반음 내리기">−</button><b id="semi">0</b><button id="up" aria-label="반음 올리기">+</button></div>
+  <button class="main" id="listen">들어 보기</button>
+</div></dialog>
+
+<dialog id="settings" aria-labelledby="sett"><div>
+  <div class="top"><h2 id="sett">설정</h2><button data-close aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <label class="row"><span>기다리기<small>맞는 건반을 누를 때까지 악보가 멈춰요. 화면 속 칼림바용이에요</small></span><input id="wait" type="checkbox"></label>
+  <label class="row"><span>음색<small>고르면 바로 들려요</small></span><select id="voice"></select></label>
+  <label class="row"><span>악보 소리 자동으로 내기<small>꺼 두면 건반을 직접 누를 때만 소리가 나요</small></span><input id="guide" type="checkbox"></label>
+  <label class="row"><span>소리 크기</span><input id="vol" type="range" min="0" max="100"></label>
+  <label class="row"><span>건반 이름</span><select id="label"><option value="num">숫자 1 2 3</option><option value="sol">도 레 미</option><option value="abc">C D E</option></select></label>
+  <label class="row"><span>악보 간격<small>빠른 곡은 넓게</small></span><input id="zoom" type="range" min="50" max="260"></label>
+  <label class="row"><span>칼림바 크기</span><input id="size" type="range" min="25" max="65"></label>
+</div></dialog>
+
+<script src="convert.js"></script>
+<script src="songs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

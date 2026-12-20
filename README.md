@@ -1,0 +1,16 @@
+# Neon Kalimba
+
+17키 칼림바(C조) 따라치기 웹앱: https://gomgi851.github.io/neon-kalimba/
+
+- 떨어지는 음표를 보며 화면 속 칼림바나 진짜 칼림바로 연습
+- mp3, m4a, wav, MIDI, 숫자 악보를 칼림바 악보로 변환 (모두 기기 안에서 처리)
+- 아이폰: Safari에서 열고 공유 → 홈 화면에 추가
+
+빌드 과정 없이 정적 파일만으로 동작합니다.
+
+## 사용한 오픈소스
+
+- [Basic Pitch](https://github.com/spotify/basic-pitch-ts) 모델 (Spotify, Apache-2.0)
+- [TensorFlow.js](https://github.com/tensorflow/tfjs) (Google, Apache-2.0)
+
+라이선스 전문은 `vendor/LICENSE-Apache-2.0.txt`에 있습니다.
