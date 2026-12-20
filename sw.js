@@ -1,5 +1,5 @@
 // 앱 파일은 새 것을 먼저 찾고, 인터넷이 없으면 저장해 둔 것을 쓴다. 큰 변환 파일과 글꼴은 저장본을 먼저 쓴다.
-const V = 'kalimba-10';
+const V = 'kalimba-11';
 const FILES = ['./', 'index.html', 'app.js', 'songs.js', 'convert.js', 'manifest.json', 'icon-180.png', 'vendor/tf.min.js', 'vendor/basic-pitch.json'];
 addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => skipWaiting())));
 addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('kalimba-') && x !== V).map(x => caches.delete(x)))).then(() => clients.claim())));

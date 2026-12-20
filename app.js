@@ -260,7 +260,8 @@ function mark(x, m, cx, cy, size, fill) {
   for (let i = 0; i < dots; i++) { x.beginPath(); x.arc(cx + (i - (dots - 1) / 2) * size * .34, cy - size * .72, Math.max(1.1, size * .085), 0, 7); x.fill(); }
 }
 const tineLen = (i, h) => h * (.9 - Math.abs(i - 8) * .046);
-function strike(i, power = 1) { hit[i] = performance.now(); if (geo?.lw) sparks.burst(geo.x + (i + .5) * geo.lw, geo.line, hue(i), power); dirty = true; }
+const force = new Float32Array(17).fill(1);
+function strike(i, power = 1) { hit[i] = performance.now(); force[i] = Math.min(1.3, power); if (geo?.lw) sparks.burst(geo.x + (i + .5) * geo.lw, geo.line, hue(i), power); dirty = true; }
 
 function draw(now) {
   geo = layout();
@@ -305,18 +306,32 @@ function draw(now) {
 function kalimba(x, w, lw, top, h, now) {
   const key = [x, w, top, h, cfg.label, W].join();
   if (key !== bodyKey) { bodyKey = key; body = paintBody(x, w, lw, h); }
-  g.drawImage(body, 0, top, W, h);
+  g.drawImage(body.base, 0, top, W, h);
+  const px = h * .12 + Math.max(7, h * .05) / 2;   // 건반이 막대를 받침점으로 흔들린다
   KEYS.forEach((m, i) => {
     const d = Math.max(0, Math.min(1, 1 - (now - hit[i]) / 700)), want = need?.has(m);
-    if (!d && !want) return;
     const len = tineLen(i, h), tw = lw * .74, tx = x + i * lw + (lw - tw) / 2, c = hue(i).rgb, q = want ? .6 + .3 * Math.sin(now / 160) : d;
+    const t = (now - hit[i]) / 1000, moving = t >= 0 && t < .6;
+    g.save();
+    if (moving) {
+      const p = force[i], cx = tx + tw / 2, cy = top + px;
+      const ang = calm.matches ? 0 : .05 * p * Math.exp(-t / .13) * Math.sin(2 * Math.PI * 7.5 * t) * (i % 2 ? 1 : -1);
+      const sq = 1 - .045 * p * Math.exp(-t / .07) * Math.min(1, t / .012 + .5);   // 처음엔 살짝 눌렸다가
+      g.translate(cx, cy); g.rotate(ang); g.scale(1 - (1 - sq) * .4, sq); g.translate(-cx, -cy);
+      dirty = true;
+    }
+    const sp = body.tines[i];
+    g.drawImage(sp.c, sp.x, top + sp.y, sp.w, sp.h);
+    if (!d && !want) { g.restore(); return; }
     const s = g.createLinearGradient(0, top, 0, top + len);
     s.addColorStop(0, `rgba(255,255,255,${.8 * q})`); s.addColorStop(.3, `rgba(${c},${.6 * q})`); s.addColorStop(1, `rgba(${c},${.3 * q})`);
     g.globalCompositeOperation = 'lighter'; g.fillStyle = s; rr(g, tx, top, tw, len, [0, 0, tw * .42, tw * .42]); g.fill(); g.globalCompositeOperation = 'source-over';
     const fs = Math.max(10.5, Math.min(19, lw * .46));
     mark(g, m, tx + tw / 2, top + len - fs * 1.15, fs, '#150b30');
     if (want) dirty = true;
+    g.restore();
   });
+  g.drawImage(body.bar, 0, top, W, h);
 }
 function paintBody(x, w, lw, h) {
   const [c, b, k] = canvas(W, h), fs = Math.max(10.5, Math.min(19, lw * .46));
@@ -334,8 +349,9 @@ function paintBody(x, w, lw, h) {
   const hr = Math.min(w * .085, h * .15);
   b.fillStyle = '#020106'; b.beginPath(); b.arc(x + w / 2, h - hr * .5, hr, 0, 7); b.fill();
   b.strokeStyle = 'rgba(190,160,255,.35)'; b.lineWidth = 1; b.stroke();
-  KEYS.forEach((m, i) => {
-    const len = tineLen(i, h), tw = lw * .74, tx = x + i * lw + (lw - tw) / 2, r = [0, 0, tw * .42, tw * .42];
+  const tines = KEYS.map((m, i) => {
+    const len = tineLen(i, h), tw = lw * .74, r = [0, 0, tw * .42, tw * .42], pad = 16, [tc, b, k] = canvas(tw + pad * 2, len + pad * 2), tx = pad;
+    b.translate(0, pad);
     b.save(); b.shadowColor = 'rgba(0,0,0,.85)'; b.shadowBlur = 9 * k; b.shadowOffsetX = 2 * k; b.shadowOffsetY = 6 * k; b.fillStyle = '#000'; rr(b, tx, 0, tw, len, r); b.fill(); b.restore();
     s = b.createLinearGradient(tx, 0, tx + tw, 0);
     for (const [o, v] of [[0, '#4d4766'], [.14, '#a9a3c4'], [.36, '#f4f1ff'], [.55, '#c3bddb'], [.85, '#837c9f'], [1, '#3b3553']]) s.addColorStop(o, v);
@@ -345,13 +361,15 @@ function paintBody(x, w, lw, h) {
     b.fillStyle = s; b.fill();
     b.strokeStyle = 'rgba(255,255,255,.35)'; b.lineWidth = .7; b.beginPath(); b.moveTo(tx + tw * .12, len - tw * .3); b.quadraticCurveTo(tx + tw / 2, len + tw * .04, tx + tw * .88, len - tw * .3); b.stroke();
     mark(b, m, tx + tw / 2, len - fs * 1.15, fs, '#150b30');
+    return { c: tc, x: x + i * lw + (lw - tw) / 2 - pad, y: -pad, w: tw + pad * 2, h: len + pad * 2 };
   });
-  const by = h * .12, bh = Math.max(7, h * .05);   // 건반을 누르는 금속 막대
+  const [bc, bb] = canvas(W, h), by = h * .12, bh = Math.max(7, h * .05);   // 건반을 누르는 금속 막대
+  { const b = bb;
   b.save(); b.shadowColor = '#000'; b.shadowBlur = 8 * k; b.shadowOffsetY = 4 * k;
   s = b.createLinearGradient(0, by, 0, by + bh);
   s.addColorStop(0, '#8d84ad'); s.addColorStop(.3, '#e6e0fa'); s.addColorStop(.55, '#6a6288'); s.addColorStop(1, '#241d3b');
-  b.fillStyle = s; rr(b, x - 4, by, w + 8, bh, bh / 2); b.fill(); b.restore();
-  return c;
+  b.fillStyle = s; rr(b, x - 4, by, w + 8, bh, bh / 2); b.fill(); b.restore(); }
+  return { base: c, tines, bar: bc };
 }
 
 /* ---------- 홈 화면의 빛 ---------- */
