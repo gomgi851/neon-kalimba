@@ -176,7 +176,17 @@ const Convert = (() => {
     // 배음 때문에 잘못 잡힌 윗음 제거
     ns = ns.filter(n => !ns.some(m => Math.abs(m[0] - n[0]) < .06 && [12, 19, 24, 28].includes(n[2] - m[2]) && m[3] > n[3] * 1.35));
     if (!ns.length) return { notes: [], snapped: 0 };
-    const mel = melody(ns), shift = autoShift(mel) + opt.shift;
+    let mel = melody(ns);
+    if (opt.gap) {   // 쉬운 악보: 너무 빨리 이어지는 음은 큰 음 하나만 남긴다
+      const keep = [];
+      for (const n of mel) {
+        const k = keep.at(-1);
+        if (!k || n[0] - k[0] >= opt.gap) keep.push(n);
+        else if (n[3] > k[3] * 1.25) keep[keep.length - 1] = n;
+      }
+      mel = keep;
+    }
+    const shift = autoShift(mel) + opt.shift;
     let snapped = 0;
     const fit = p => {
       while (p < LOW) p += 12;
