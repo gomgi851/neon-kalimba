@@ -555,7 +555,7 @@ for (const t of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu']) cv.a
 
 /* ---------- 마이크로 진짜 칼림바 듣기 ---------- */
 // 건반 17개의 음높이만 지켜보다가, 새로 커진 음을 친 것으로 본다. 소리는 저장하거나 보내지 않는다.
-let mic = null, quietUntil = 0, waitBefore = false;
+let mic = null, quietUntil = 0;
 const micError = e => e.name === 'NotAllowedError' && self === top ? '마이크를 허용해야 들을 수 있어요. 브라우저 설정에서 켜 주세요' : '이 화면에서는 마이크를 쓸 수 없어요';
 async function micOn(mode) {
   const tune = mode === 'tune';
@@ -570,16 +570,16 @@ async function micOn(mode) {
   mic = { tune, hz, stream, src, an, bins, data: new Float32Array(an.frequencyBinCount), past: [], last: new Float64Array(17) };
   stream.getTracks()[0].onended = micOff;
   if (tune) return;
-  waitBefore = cfg.wait; cfg.wait = $('wait').checked = true; need = null;
+  // 따라치기·기다리기·자유 연주 어디서든 진짜 칼림바로 친 음이 화면 칼림바에 표시되고 채점된다
+  if (!cfg.tines) showTines(true);
   $('mic').setAttribute('aria-pressed', true);
-  say('칼림바 소리를 듣고 있어요. 맞는 음을 치면 넘어가요');
+  say(cfg.wait ? '칼림바 소리를 듣고 있어요. 맞는 음을 치면 넘어가요' : '칼림바 소리를 듣고 있어요. 친 음이 화면 칼림바에 표시돼요');
 }
 function micOff() {
   if (!mic) return;
   mic.stream.getTracks().forEach(t => t.stop()); mic.src.disconnect(); const { tune } = mic; mic = null;
   try { navigator.audioSession.type = 'playback'; } catch {}
   if (tune) return;
-  cfg.wait = $('wait').checked = waitBefore && cfg.tines; need = null; saveCfg();
   $('mic').setAttribute('aria-pressed', false);
 }
 function listen(now) {
@@ -588,14 +588,19 @@ function listen(now) {
   const level = bins.map(([a, b]) => { let v = -120; for (let i = a; i <= b; i++) v = Math.max(v, data[i]); return v; });
   const top = Math.max(...level);
   while (past.length && past[0].now < now - 230) past.shift();
+  // 곧 칠 음은 조금 작게 들려도 받아들인다 (따라치기에서는 지금 줄에 닿는 음, 기다리기에서는 기다리는 음)
+  const soon = new Set();
+  if (playing && !cfg.wait) for (let k = Math.max(0, cue - 8); k < notes.length && notes[k][0] - pos < .35 * speed; k++) if (pos - notes[k][0] < .35 * speed) soon.add(notes[k][2]);
   if (now > quietUntil && past.length > 3) level.forEach((v, i) => {
-    const want = need?.has(KEYS[i]), [a, b] = bins[i];
+    const want = need?.has(KEYS[i]) || soon.has(KEYS[i]), [a, b] = bins[i];
     if (v < -72 || v < top - (want ? 20 : 11) || now - last[i] < 220) return;
     // 한 번 친 음이 커지는 동안은 빼고 비교해야 두 번 친 것으로 듣지 않는다
     const calmed = past.filter(p => p.now > last[i] + 200);
     if (!calmed.length) return;
     const before = Math.min(...calmed.map(p => p.level[i]));
     if (v - before < (want ? 5 : 10)) return;
+    // 바로 옆 음(온음 이내)을 방금 쳤고 그쪽이 더 크면, 그 소리가 번진 것이다 (미를 치면 파가 같이 잡히는 것)
+    if (KEYS.some((m, j) => j !== i && Math.abs(m - KEYS[i]) <= 2 && now - last[j] < 300 && level[j] > v + 3)) return;
     const w = Math.max(3, Math.round((b - a) / 2) + 2);
     if (data[a - w] > v - 5 || data[b + w] > v - 5) return;   // 뾰족한 음이 아니라 잡음
     last[i] = now; heard(i, 1.2);
