@@ -17,7 +17,7 @@ const SONGS = SONG_DATA.map(s => {
       t += d;
     }
   }
-  return { id: s.id, cat: s.cat, title: s.title, notes: notes.sort((a, b) => a[0] - b[0]) };
+  return { id: s.id, cat: s.cat, title: s.title, lv: s.lv, notes: notes.sort((a, b) => a[0] - b[0]) };
 });
 
 /* 난이도: 1초에 치는 횟수, 연달아 빠른 음, 두 음을 같이 치는 비율, 먼 이동으로 계산 */
@@ -33,7 +33,8 @@ function effort(notes) {
   const far = hits.slice(1).filter((h, i) => Math.abs(LANE[Math.max(...h.k)] - LANE[Math.max(...hits[i].k)]) > 9).length / gaps.length;
   return gaps.length / gaps.reduce((a, b) => a + Math.min(b, 2), 0) + 1.6 * some(x => x < .33) + 1.8 * hits.filter(h => h.k.length > 1).length / hits.length + .6 * far;
 }
-for (const s of SONGS) s.level = level(s.notes);
+// 손으로 정한 난이도(lv)가 있으면 그걸 쓴다 (화음판이 원곡보다 쉽게 나오지 않게)
+for (const s of SONGS) s.level = s.lv ?? level(s.notes);
 SONGS.sort((a, b) => a.level - b.level);
 
 /* 숫자 악보 읽기: 1~7, 뒤에 ' ° * 는 한 옥타브 위, (135) 는 같이 치기, - 는 한 박 더, [1 7 1 3] 은 한 박을 똑같이 나눠 치기 (안의 - 는 앞 음을 한 칸 더) */
@@ -913,5 +914,13 @@ if (window.FontFace) {
   pix.load().then(() => document.fonts.ready).then(() => { bodyKey = ''; bars.clear(); dirty = true; }, () => {});
 }
 requestAnimationFrame(t => { prev = t; frame(t); });
-if (self === top && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (self === top && 'serviceWorker' in navigator && isSecureContext) {
+  // 홈 화면 앱은 닫지 않으면 새로 열리지 않으니, 다시 볼 때마다 새 판을 확인하고 연주 중이 아니면 바로 새로 고친다
+  const had = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(reg => addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); })).catch(() => {});
+  let fresh = false;
+  const reload = () => { if (fresh && !playing && !document.querySelector('dialog[open]')) location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; reload(); } });
+  addEventListener('visibilitychange', reload); document.addEventListener('click', () => setTimeout(reload, 300));
+}
 }
