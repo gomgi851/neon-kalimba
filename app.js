@@ -36,13 +36,26 @@ function effort(notes) {
 for (const s of SONGS) s.level = level(s.notes);
 SONGS.sort((a, b) => a.level - b.level);
 
-/* 숫자 악보 읽기: 1~7, 뒤에 ' ° * 는 한 옥타브 위, (135) 는 같이 치기, - 는 한 박 더 */
+/* 숫자 악보 읽기: 1~7, 뒤에 ' ° * 는 한 옥타브 위, (135) 는 같이 치기, - 는 한 박 더, [1 7 1 3] 은 한 박을 똑같이 나눠 치기 (안의 - 는 앞 음을 한 칸 더) */
 function parseTab(text, bpm) {
   const beat = 60 / bpm, notes = []; let t = 0, bad = 0;
   const one = s => [...s.matchAll(/([1-7])(['’°*˙]*)/g)].map(([, n, o]) => 60 + [0, 2, 4, 5, 7, 9, 11][n - 1] + 12 * o.length);
   text = text.replace(/[′`´‘]/g, "'").replace(/["”“″]/g, "''").replace(/º/g, '°');
   for (const [tok] of text.matchAll(/\([^)]*\)|\[[^\]]*\]|[1-7]['’°*˙]*|[-–—~0]/g)) {
     if (/^[-–—~0]$/.test(tok)) { if (tok !== '0') { for (const n of notes) if (n[0] + n[1] > t - 1e-6) n[1] += beat; } t += beat; continue; }
+    if (tok[0] === '[') {
+      const parts = [...tok.slice(1, -1).matchAll(/\([^)]*\)|[1-7]['’°*˙]*|[-–—~0]/g)].map(m => m[0]);
+      const step = beat / (parts.length || 1);
+      let last = [];
+      for (const p of parts) {
+        if (/^[-–—~]$/.test(p)) { for (const n of last) n[1] += step; }
+        else if (p !== '0') { last = []; for (const m of one(p)) if (m in LANE) { const n = [+t.toFixed(3), step, m]; notes.push(n); last.push(n); } else bad++; }
+        else last = [];
+        t += step;
+      }
+      if (!parts.length) t += beat;
+      continue;
+    }
     const ms = one(tok);
     for (const m of ms) if (m in LANE) notes.push([+t.toFixed(3), beat, m]); else bad++;
     if (ms.length) t += beat;
@@ -793,7 +806,7 @@ function restore(text) {
     const tab = typeof s.tab === 'string' ? s.tab : null;
     if (typeof s.id !== 'string' || typeof s.title !== 'string' || (!raw && !tab) || all().some(x => x.id === s.id)) continue;
     const base = { id: s.id.slice(0, 40), title: s.title.slice(0, 60) };
-    mine.push(tab ? { ...base, tab, bpm: Math.min(240, Math.max(50, +s.bpm || 100)) }
+    mine.push(tab ? { ...base, tab, bpm: Math.min(240, Math.max(30, +s.bpm || 100)) }
       : { ...base, raw, opt: { dens: Math.min(100, Math.max(0, +s.opt?.dens || 0)), chord: !!s.opt?.chord, ...([0, 1, 2].includes(s.opt?.level) ? { level: s.opt.level, gap: PRESETS[s.opt.level].gap } : {}), ...(Number.isFinite(+s.opt?.from) && Number.isFinite(+s.opt?.to) && +s.opt.to > +s.opt.from && +s.opt.from >= 0 ? { from: +s.opt.from, to: +s.opt.to, hook: !!s.opt.hook } : {}), ...(s.opt?.midi === true ? { midi: true } : {}), shift: Math.max(-24, Math.min(24, Math.round(+s.opt?.shift || 0))) } });
     n++;
   }

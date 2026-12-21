@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>칼림바 따라치기</title>
-<meta name="claude:search" content="A practice app for the 17-key kalimba, in Korean, with a dark violet neon look. Glowing notes fall down 17 lanes and burst into light on a metal kalimba that can be played by touch or hidden, with width controls to line up with a real instrument. Has 68 public-domain songs by type and difficulty, speed, A-B loop and a wait mode that can listen to a real kalimba by microphone, scores with best records, a kalimba tuner, and turns audio, MIDI or a number tab into a kalimba score on the device. Similar to Synthesia, for thumb piano.">
+<meta name="claude:search" content="A practice app for the 17-key kalimba, in Korean, with a dark violet neon look. Glowing notes fall down 17 lanes and burst into light on a metal kalimba that can be played by touch or hidden, with width controls to line up with a real instrument. Has 69 public-domain songs by type and difficulty, speed, A-B loop and a wait mode that can listen to a real kalimba by microphone, scores with best records, a kalimba tuner, and turns audio, MIDI or a number tab into a kalimba score on the device. Similar to Synthesia, for thumb piano.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#04020c">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -183,8 +183,8 @@ progress::-webkit-progress-bar{background:#2a1f52;border-radius:2px}progress::-w
   <div class="top"><h2 id="tabt">숫자 악보</h2><button data-close aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <p><input id="tabname" type="text" maxlength="60" placeholder="노래 이름" aria-label="노래 이름"></p>
   <textarea id="tabtext" rows="5" aria-label="숫자 악보" placeholder="1 1 5 5 6 6 5 -"></textarea>
-  <p class="note">높은 음은 1' 또는 1°, 더 높은 음은 1''. 같이 치는 음은 (1 3 5), 길게 끄는 음은 뒤에 -, 쉼표는 0. 숫자 악보에는 박자가 없어서 모두 한 박으로 나와요.</p>
-  <label class="row"><span>빠르기</span><input id="bpm" type="range" min="50" max="240"></label>
+  <p class="note">높은 음은 1' 또는 1°, 더 높은 음은 1''. 같이 치는 음은 (1 3 5), 길게 끄는 음은 뒤에 -, 쉼표는 0. 한 박에 여러 음은 [1 7 1 3]처럼 묶으면 똑같이 나눠 쳐요. 나머지는 모두 한 박이에요.</p>
+  <label class="row"><span>빠르기</span><input id="bpm" type="range" min="30" max="240"></label>
   <p class="note" id="tabinfo" role="status"></p>
   <p><button class="main" id="tabsave">저장하고 열기</button></p>
 </div></dialog>
