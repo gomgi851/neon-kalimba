@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>악보 그림 만들기 · 칼림바 따라치기</title>
+<meta name="description" content="숫자로 쓴 칼림바 악보를 보기 좋은 악보 그림으로 바꿔 주는 도구. 고치면 바로 다시 그려지고, 이미지로 저장하거나 앱에서 연주할 수 있어요.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#04020c">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preload" href="vendor/neodgm.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:"NeoDunggeunmo";src:url(vendor/neodgm.woff2) format("woff2");font-display:swap}
+:root{color-scheme:dark;--bg:#04020c;--panel:#0e0824;--line:#33265f;--ink:#f3eeff;--dim:#aa9fcb;--v:#b78cff;--b:#8aa6ff;--m:#ff3d84}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;color:var(--ink);font:16px/1.5 "NeoDunggeunmo","Apple SD Gothic Neo",monospace;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 40px max(14px,env(safe-area-inset-left))}
+a{color:var(--b)}
+header{display:flex;align-items:center;gap:10px;max-width:1100px;margin:0 auto 14px}
+header a{display:grid;place-items:center;min-width:44px;min-height:44px;border-radius:10px;text-decoration:none;color:var(--ink)}
+header svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:20px;font-weight:400;margin:0;text-shadow:0 0 12px #b78cff99}
+main{max-width:1100px;margin:0 auto;display:grid;gap:16px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:grid;gap:4px;font-size:14px;color:var(--dim)}
+input,select,textarea,button{font:inherit;color:inherit}
+input,select,textarea{background:#05030f;border:1px solid var(--line);border-radius:10px;padding:9px 11px;min-height:44px;font-size:16px}
+input[type=number]{width:84px}
+.grow{flex:1 1 220px}
+.grow input,.grow select{width:100%}
+textarea{width:100%;min-height:230px;resize:vertical;font-family:ui-monospace,Menlo,Consolas,monospace;line-height:1.7;white-space:pre;overflow-wrap:normal;overflow-x:auto}
+button{min-height:44px;border:1px solid var(--line);border-radius:12px;background:#140b33;padding:0 16px;cursor:pointer}
+button.main{background:linear-gradient(90deg,#6c3cff,#4b6bff);border-color:transparent;box-shadow:0 0 18px #6c3cff66}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--b);outline-offset:2px}
+.note{font-size:14px;color:var(--dim);margin:8px 0 0}
+.note b{color:var(--ink);font-weight:400}
+#msg{min-height:1.5em;font-size:14px;color:#ffd27a;margin:8px 0 0}
+#paper{background:#fff;border-radius:12px;overflow:hidden}
+#paper svg{display:block;width:100%;height:auto}
+.acts{display:flex;flex-wrap:wrap;gap:10px}
+details summary{cursor:pointer;color:var(--v);min-height:32px}
+code{background:#05030f;border:1px solid var(--line);border-radius:6px;padding:0 5px}
+</style>
+</head>
+<body>
+<header>
+  <a href="./" aria-label="앱으로 돌아가기"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
+  <h1>악보 그림 만들기</h1>
+</header>
+<main>
+  <section class="box" aria-label="악보 고치기">
+    <div class="row">
+      <label class="grow">노래 불러오기<select id="pick"></select></label>
+      <label>한 마디 박<input id="per" type="number" min="1" max="12" value="4"></label>
+      <label>못갖춘마디 박<input id="pickup" type="number" min="0" max="11" step=".5" value="0"></label>
+      <button id="load">불러오기</button>
+    </div>
+    <p class="note">앱에 들어 있는 노래를 숫자 악보로 바꿔 아래 칸에 넣어요. 지금 쓴 글은 바뀌니 필요하면 먼저 저장하세요.</p>
+  </section>
+
+  <section class="box" aria-label="숫자 악보">
+    <div class="row">
+      <label class="grow">제목<input id="title" type="text" maxlength="60"></label>
+      <label>빠르기 (♩)<input id="bpm" type="number" min="30" max="240" value="100"></label>
+    </div>
+    <p></p>
+    <label>숫자 악보<textarea id="text" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></label>
+    <details>
+      <summary>쓰는 법</summary>
+      <p class="note">
+        <b>1~7</b> 가운데 음 · <b>1°</b> 또는 <b>1'</b> 한 옥타브 위 · <b>1°°</b> 두 옥타브 위<br>
+        띄어 쓴 하나가 <b>한 박</b>이에요. <b>-</b> 앞 음을 한 박 더 · <b>0</b> 쉼<br>
+        <b>[1° 2°]</b> 한 박을 똑같이 나눠 쳐요 (8분음표 두 개). <b>[4° - - 3°]</b>처럼 안에 - 를 넣으면 점 리듬<br>
+        <b>(1° 5 3 1)</b> 같이 치는 음. 가장 높은 음이 큰 글씨(멜로디), 나머지는 아래 상자에 나와요<br>
+        <b>|</b> 마디 줄 · <b>줄바꿈</b> 악보에서도 다음 줄
+      </p>
+    </details>
+    <p id="msg" role="status"></p>
+  </section>
+
+  <section aria-label="악보 그림">
+    <div id="paper"></div>
+  </section>
+
+  <section class="box">
+    <div class="acts">
+      <button class="main" id="save">이미지로 저장</button>
+      <button id="play">앱에서 연주하기</button>
+      <button id="copy">글자 복사</button>
+    </div>
+    <p class="note">주황은 왼손, 파랑은 오른손으로 치는 건반이에요. 고친 내용은 이 기기에 자동으로 남아요.</p>
+  </section>
+</main>
+<script src="songs.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const KEYS = [86, 83, 79, 76, 72, 69, 65, 62, 60, 64, 67, 71, 74, 77, 81, 84, 88];
+const STEP = [0, 2, 4, 5, 7, 9, 11], DEG = { 0: 1, 2: 2, 4: 3, 5: 4, 7: 5, 9: 6, 11: 7 };
+const COL = { L: '#e5640b', R: '#1f6fd6' };
+const PICKUPS = { clock: 1, clock2: 1, clockh: 1 };
+const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+/* ---------- 숫자 악보 읽기 (앱과 같은 규칙에 마디 줄과 줄바꿈만 더 읽는다) ---------- */
+const one = s => [...s.matchAll(/([1-7])(['’°*˙]*)/g)].map(([, n, o]) => 60 + STEP[n - 1] + 12 * o.length);
+function parse(text) {
+  text = text.replace(/[′`´‘]/g, "'").replace(/["”“″]/g, "''").replace(/º/g, '°');
+  const rows = []; let t = 0, bad = 0;
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    const row = []; let bar = { t0: t, ev: [] }; let last = [];
+    const close = () => { bar.t1 = t; if (bar.ev.length || bar.t1 > bar.t0) row.push(bar); bar = { t0: t, ev: [] }; };
+    // 이어지는 쉼은 0 하나로 모은다
+    const rest = dur => { const pv = bar.ev.at(-1); if (pv?.rest && Math.abs(pv.t + pv.dur - t) < 1e-6) pv.dur += dur; else bar.ev.push({ t, dur, rest: true, notes: [] }); last = []; };
+    const put = (ms, dur) => { const ok = ms.filter(m => KEYS.includes(m)); bad += ms.length - ok.length; const e = { t, dur, notes: ok.sort((a, b) => b - a) }; if (ok.length) { bar.ev.push(e); last = [e]; } return e; };
+    for (const [tok] of line.matchAll(/\|+|\([^)]*\)|\[[^\]]*\]|[1-7]['’°*˙]*|[-–—~0]/g)) {
+      if (tok[0] === '|') { close(); continue; }
+      if (tok[0] === '[') {
+        const parts = [...tok.slice(1, -1).matchAll(/\([^)]*\)|[1-7]['’°*˙]*|[-–—~0]/g)].map(m => m[0]);
+        const step = 1 / (parts.length || 1);
+        for (const p of parts) {
+          if (/^[-–—~]$/.test(p)) last.forEach(e => e.dur += step);
+          else if (p === '0') rest(step);
+          else put(one(p), step);
+          t += step;
+        }
+        if (!parts.length) t += 1;
+        continue;
+      }
+      if (/^[-–—~]$/.test(tok)) { last.forEach(e => e.dur += 1); bar.ev.push({ t, dur: 1, dash: true, notes: [] }); t += 1; continue; }
+      if (tok === '0') { rest(1); t += 1; continue; }
+      const ms = one(tok); if (ms.length) { put(ms, 1); t += 1; }
+    }
+    close();
+    if (row.length) rows.push(row);
+  }
+  return { rows, bad, beats: t };
+}
+
+/* ---------- 앱 노래를 숫자 악보로 ---------- */
+const NOTE = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
+const numTok = m => DEG[m % 12] + '°'.repeat(Math.max(0, Math.floor(m / 12) - 5));
+function songToTab(song, per, pickup) {
+  const ev = new Map(); let end = 0;
+  song.parts.forEach(([base, str], pi) => {
+    let t = 0;
+    for (const k of str.trim().split(/\s+/)) {
+      const [n, d] = k.split('/'), du = d ? +d : 1;
+      if (n !== '_') {
+        const m = n.match(/^([a-g])(#?)(\d?)$/); if (!m) { t += du; continue; }
+        const p = 12 * ((m[3] ? +m[3] : base) + 1) + NOTE[m[1]] + (m[2] ? 1 : 0);
+        const key = +t.toFixed(4); if (!ev.has(key)) ev.set(key, { t: key, notes: new Set(), dur: 0 });
+        const e = ev.get(key); e.notes.add(p); if (pi === 0 || !e.dur) e.dur = Math.max(e.dur, du);
+      }
+      t += du;
+    }
+    end = Math.max(end, t);
+  });
+  const list = [...ev.values()].sort((a, b) => a.t - b.t);
+  // 소리 나는 동안(다음 음 전까지) 이어 친다
+  list.forEach((e, i) => { const nx = list[i + 1]?.t ?? end; e.end = Math.min(e.t + e.dur, nx); });
+  const tok = e => { const ns = [...e.notes].filter(m => KEYS.includes(m)).sort((a, b) => b - a).map(numTok); return ns.length > 1 ? '(' + ns.join(' ') + ')' : ns[0] || '0'; };
+  const beats = Math.ceil(end - 1e-6), out = [];
+  for (let b = 0; b < beats; b++) {
+    const inside = list.filter(e => e.t >= b - 1e-6 && e.t < b + 1 - 1e-6);
+    const sounding = t => list.find(e => e.t < t - 1e-6 && e.end > t + 1e-6);
+    let word;
+    if (!inside.length) word = sounding(b) ? '-' : '0';
+    else if (inside.length === 1 && Math.abs(inside[0].t - b) < 1e-6 && inside[0].end >= b + 1 - 1e-6) word = tok(inside[0]);
+    else {
+      let n = [2, 3, 4, 6, 8, 12].find(k => inside.every(e => Math.abs(e.t * k - Math.round(e.t * k)) < 1e-3 && Math.abs(Math.min(e.end, b + 1) * k - Math.round(Math.min(e.end, b + 1) * k)) < 1e-3)) || 4;
+      const slots = [];
+      for (let s = 0; s < n; s++) {
+        const ts = b + s / n, on = inside.find(e => Math.abs(e.t - ts) < 1e-3);
+        slots.push(on ? tok(on) : sounding(ts + 1e-4) || list.some(e => e.t <= ts + 1e-6 && e.end > ts + 1e-6) ? '-' : '0');
+      }
+      word = '[' + slots.join(' ') + ']';
+    }
+    out.push(word);
+  }
+  // 마디와 줄 나누기 (네 마디마다 줄바꿈)
+  let text = '', b = 0, barNo = 0;
+  const lead = Math.min(pickup, beats);
+  if (lead) { text += out.slice(0, lead).join(' ') + ' | '; b = lead; }
+  while (b < beats) {
+    text += out.slice(b, b + per).join(' '); b += per; barNo++;
+    text += b < beats ? (barNo % 4 === 0 ? ' |\n' : ' | ') : ' |';
+  }
+  return text;
+}
+
+/* ---------- 그리기 ---------- */
+const W = 1600, M = 70;
+const hand = p => KEYS.indexOf(p) < 8 ? 'L' : 'R';
+function noteSvg(p, x, y, size, col, bold) {
+  const o = Math.floor(p / 12) - 5;
+  let g = `<text x="${x}" y="${y}" font-size="${size}" fill="${col}" font-weight="${bold ? 800 : 600}" text-anchor="middle">${DEG[p % 12]}</text>`;
+  for (let k = 0; k < o; k++) g += `<circle cx="${x}" cy="${(y - size * .86 - k * size * .24).toFixed(1)}" r="${(size * .075).toFixed(1)}" fill="${col}"/>`;
+  return g;
+}
+function draw() {
+  const { rows, bad, beats } = parse($('text').value);
+  const title = $('title').value.trim() || '칼림바 악보', bpm = +$('bpm').value || 100;
+  let svg = '', y = 300, bar = 1;
+  const U = 64, MIN = 40;
+  for (const row of rows) {
+    const items = row.map(b => {
+      let x = 0, last = b.t0; const pos = new Map();
+      for (const e of b.ev) { x += e === b.ev[0] && e.t - b.t0 < 1e-6 ? 0 : Math.max((e.t - last) * U, MIN); pos.set(e, x); last = e.t; }
+      return { b, pos, w: x + Math.max((b.t1 - last) * U, MIN) + 24 };
+    });
+    const total = items.reduce((a, i) => a + i.w, 0), sc = Math.min(1.6, (W - 2 * M) / total);
+    const maxCh = Math.max(0, ...row.flatMap(b => b.ev.map(e => Math.max(0, e.notes.length - 1))));
+    let x = M;
+    items.forEach((it, k) => {
+      const bx = x, full = it.b.t1 - it.b.t0;
+      const num = full + 1e-6 >= +$('per').value || row !== rows[0] || k > 0 ? bar++ : '';
+      svg += `<text x="${bx + 4}" y="${y - 62}" font-size="18" fill="#9a93b0">${num}</text>`;
+      for (const e of it.b.ev) {
+        const cx = bx + 18 * sc + it.pos.get(e) * sc;
+        if (e.dash) { svg += `<rect x="${cx - 12}" y="${y - 18}" width="24" height="4" rx="2" fill="#2a2540"/>`; continue; }
+        if (e.rest) { svg += `<text x="${cx}" y="${y}" font-size="40" fill="#b4aec6" text-anchor="middle">0</text>`; }
+        else {
+          const [top, ...rest] = e.notes;
+          svg += noteSvg(top, cx, y, 44, COL[hand(top)], true);
+          // 박보다 짧은 음은 밑줄, 점 리듬은 점 (한 박 넘는 음은 - 가 따로 나온다)
+          const frac = e.dur % 1, lines = e.dur < 1 ? (e.dur <= .25 + 1e-6 ? 2 : 1) : 0;
+          for (let q = 0; q < lines; q++) svg += `<rect x="${cx - 15}" y="${y + 10 + q * 7}" width="30" height="3.5" rx="1.5" fill="#2a2540"/>`;
+          if (Math.abs(e.dur - .75) < 1e-3 || Math.abs(frac - .5) < 1e-3 && e.dur > 1) svg += `<circle cx="${cx + 24}" cy="${y - 14}" r="4.5" fill="#2a2540"/>`;
+          if (rest.length) {
+            const t0 = y + 36;
+            svg += `<rect x="${cx - 21}" y="${t0 - 6}" width="42" height="${rest.length * 34 + 8}" rx="10" fill="#f1edfb"/>`;
+            rest.forEach((p, q) => svg += noteSvg(p, cx, t0 + 26 + q * 34, 28, COL[hand(p)], false));
+          }
+        }
+      }
+      x += it.w * sc;
+      svg += `<line x1="${x.toFixed(1)}" y1="${y - 60}" x2="${x.toFixed(1)}" y2="${y + 14}" stroke="${row === rows.at(-1) && k === items.length - 1 ? '#2a2540' : '#c9c2dc'}" stroke-width="${row === rows.at(-1) && k === items.length - 1 ? 4 : 2}"/>`;
+    });
+    y += 130 + maxCh * 34;
+  }
+  const H = y + 40;
+  const out = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="Apple SD Gothic Neo, Malgun Gothic, Noto Sans KR, sans-serif">
+<rect width="${W}" height="${H}" fill="#fff"/>
+<text x="${W / 2}" y="86" font-size="46" font-weight="800" text-anchor="middle" fill="#1c1830">${esc(title)}</text>
+<text x="${W / 2}" y="128" font-size="21" text-anchor="middle" fill="#6d6785">17키 칼림바 (C) · ♩=${bpm}</text>
+<g font-size="19" fill="#4a4560"><circle cx="${M + 10}" cy="171" r="8" fill="${COL.L}"/><text x="${M + 26}" y="178">왼손</text>
+<circle cx="${M + 106}" cy="171" r="8" fill="${COL.R}"/><text x="${M + 122}" y="178">오른손</text>
+<text x="${M + 210}" y="178">큰 숫자 = 멜로디 · 아래 상자 = 같이 치는 음</text>
+<text x="${M}" y="212">숫자 위 점 = 한 옥타브 위 · 밑줄 1개 = 반 박, 2개 = 1/4 박 · 숫자 옆 점 = 반 박 더 · ─ = 한 박 더 · 0 = 쉼</text></g>
+${svg}
+<text x="${W - M}" y="${H - 18}" font-size="17" text-anchor="end" fill="#a7a1bb">gomgi851.github.io/neon-kalimba</text>
+</svg>`;
+  $('paper').innerHTML = out;
+  $('msg').textContent = !beats ? '숫자를 쓰면 악보가 그려져요.' : bad ? `17키 칼림바에 없는 음 ${bad}개는 빠졌어요.` : '';
+  $('save').disabled = $('play').disabled = !beats;
+  write('kalimba.sheet', { title: $('title').value, bpm: $('bpm').value, text: $('text').value });
+  return out;
+}
+
+/* ---------- 노래 목록 ---------- */
+const mine = read('kalimba.songs', []).filter(s => typeof s.tab === 'string');
+const all = [...mine.map(s => ({ ...s, mine: true })), ...SONG_DATA];
+$('pick').replaceChildren(...all.map(s => { const o = document.createElement('option'); o.value = s.id; o.textContent = (s.mine ? '내 노래 · ' : '') + s.title; return o; }));
+$('pick').onchange = () => { $('pickup').value = PICKUPS[$('pick').value] || 0; };
+function loadSong(id) {
+  const s = all.find(x => x.id === id); if (!s) return;
+  $('title').value = s.title; $('bpm').value = s.bpm || 100;
+  $('text').value = s.mine ? s.tab : songToTab(s, Math.max(1, +$('per').value || 4), Math.max(0, +$('pickup').value || 0));
+  draw();
+}
+$('load').onclick = () => loadSong($('pick').value);
+
+/* ---------- 저장·연주 ---------- */
+$('save').onclick = async () => {
+  const svg = draw(), img = new Image(), url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  img.src = url; await img.decode();
+  const c = document.createElement('canvas'); c.width = img.width * 2; c.height = img.height * 2;
+  const g = c.getContext('2d'); g.scale(2, 2); g.drawImage(img, 0, 0); URL.revokeObjectURL(url);
+  const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+  const name = ($('title').value.trim() || '칼림바 악보').replace(/[\\/:*?"<>|]/g, '') + '.png';
+  const f = new File([blob], name, { type: 'image/png' });
+  if (navigator.canShare?.({ files: [f] }) && /iPhone|iPad|Android/.test(navigator.userAgent)) { try { await navigator.share({ files: [f] }); } catch {} return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+$('play').onclick = () => {
+  const list = read('kalimba.songs', []), id = 'm' + Date.now();
+  list.unshift({ id, title: $('title').value.trim() || '숫자 악보', tab: $('text').value, bpm: Math.min(240, Math.max(30, +$('bpm').value || 100)) });
+  write('kalimba.songs', list);
+  const cfg = read('kalimba.cfg', {}); cfg.song = id; write('kalimba.cfg', cfg);
+  location.href = './';
+};
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText($('text').value); $('msg').textContent = '숫자 악보를 복사했어요.'; } catch { $('text').select(); } };
+for (const id of ['text', 'title', 'bpm', 'per']) $(id).addEventListener('input', draw);
+
+/* ---------- 처음 열 때 ---------- */
+const qs = new URLSearchParams(location.search), q = qs.get('song'), pk = qs.get('pick'), saved = read('kalimba.sheet', null);
+// 앱에서 열면 지금 노래를 목록에서 골라 두기만 한다 (쓰던 악보는 그대로)
+if (pk && all.some(s => s.id === pk)) { $('pick').value = pk; $('pickup').value = PICKUPS[pk] || 0; }
+if (q && all.some(s => s.id === q)) { $('pick').value = q; $('pickup').value = PICKUPS[q] || 0; loadSong(q); }
+else if (saved?.text) { $('title').value = saved.title || ''; $('bpm').value = saved.bpm || 100; $('text').value = saved.text; draw(); }
+else { const id = pk && all.some(s => s.id === pk) ? pk : 'clockh'; $('pick').value = id; $('pickup').value = PICKUPS[id] || 0; loadSong(id); }
+}
+</script>
+</body>
+</html>

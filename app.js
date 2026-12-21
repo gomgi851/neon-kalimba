@@ -798,6 +798,7 @@ function tuneStep(now) {
   drawTuner(m);
 }
 $('tunebtn').onclick = openTuner;
+$('sheetbtn').onclick = () => { location.href = 'sheet.html' + (cfg.song ? '?pick=' + encodeURIComponent(cfg.song) : ''); };
 $('again').onclick = () => { $('result').close(); goto(LEAD); setPlay(true); };
 $('other').onclick = () => { $('result').close(); showHome(true); };
 $('tuner').addEventListener('close', micOff);
