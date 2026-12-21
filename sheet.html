@@ -80,6 +80,27 @@ code{background:#05030f;border:1px solid var(--line);border-radius:6px;padding:0
     <p id="msg" role="status"></p>
   </section>
 
+  <section class="box" aria-label="화음 자동으로 넣기">
+    <div class="row">
+      <label class="grow">화음 넣기<select id="hstyle">
+        <option value="pair">짝 화음 (마디 첫 박·화음 바뀔 때)</option>
+        <option value="third">3도 두 줄 (멜로디 바로 안쪽 건반)</option>
+        <option value="lh">왼손 반주 (작은 별식)</option>
+        <option value="pair+lh">짝 화음 + 왼손 반주</option>
+      </select></label>
+      <label class="grow" id="hpatl">반주 모양<select id="hpat">
+        <option value="alt">두 음 번갈아 (3 5 3 5)</option>
+        <option value="alberti">알베르티 (1 5 3 5)</option>
+        <option value="arp">분산화음 (1 3 5 3)</option>
+        <option value="waltz">왈츠 (쿵 짝 짝, 3박자)</option>
+        <option value="bass">박마다 근음</option>
+      </select></label>
+      <button class="main" id="harm">화음 넣기</button>
+      <button id="strip">멜로디만 남기기</button>
+    </div>
+    <p class="note" id="hinfo">지금 악보의 멜로디(가장 높은 음)만 두고, 화음 규칙 모음에서 어울리는 화음을 찾아 다시 넣어요. 고른 화음은 여기에 나와요.</p>
+  </section>
+
   <section aria-label="악보 그림">
     <div id="paper"></div>
   </section>
@@ -94,6 +115,7 @@ code{background:#05030f;border:1px solid var(--line);border-radius:6px;padding:0
   </section>
 </main>
 <script src="songs.js"></script>
+<script src="harmony.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -145,21 +167,29 @@ function parse(text) {
 const NOTE = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
 const numTok = m => DEG[m % 12] + '°'.repeat(Math.max(0, Math.floor(m / 12) - 5));
 function songToTab(song, per, pickup) {
-  const ev = new Map(); let end = 0;
+  const list = []; let end = 0;
   song.parts.forEach(([base, str], pi) => {
     let t = 0;
     for (const k of str.trim().split(/\s+/)) {
       const [n, d] = k.split('/'), du = d ? +d : 1;
       if (n !== '_') {
         const m = n.match(/^([a-g])(#?)(\d?)$/); if (!m) { t += du; continue; }
-        const p = 12 * ((m[3] ? +m[3] : base) + 1) + NOTE[m[1]] + (m[2] ? 1 : 0);
-        const key = +t.toFixed(4); if (!ev.has(key)) ev.set(key, { t: key, notes: new Set(), dur: 0 });
-        const e = ev.get(key); e.notes.add(p); if (pi === 0 || !e.dur) e.dur = Math.max(e.dur, du);
+        list.push([t, du, 12 * ((m[3] ? +m[3] : base) + 1) + NOTE[m[1]] + (m[2] ? 1 : 0), pi === 0]);
       }
       t += du;
     }
     end = Math.max(end, t);
   });
+  return notesToTab(list, end, per, pickup);
+}
+// 음 목록 [시작, 길이, 음, 멜로디인지] → 숫자 악보 글자
+function notesToTab(notes, end, per, pickup) {
+  const ev = new Map();
+  for (const [t, du, p, isMel] of notes) {
+    const key = +t.toFixed(4); if (!ev.has(key)) ev.set(key, { t: key, notes: new Set(), dur: 0, mel: false });
+    const e = ev.get(key); e.notes.add(p);
+    if (isMel) { e.dur = e.mel ? Math.max(e.dur, du) : du; e.mel = true; } else if (!e.mel) e.dur = Math.max(e.dur, du);
+  }
   const list = [...ev.values()].sort((a, b) => a.t - b.t);
   // 소리 나는 동안(다음 음 전까지) 이어 친다
   list.forEach((e, i) => { const nx = list[i + 1]?.t ?? end; e.end = Math.min(e.t + e.dur, nx); });
@@ -261,6 +291,44 @@ ${svg}
   write('kalimba.sheet', { title: $('title').value, bpm: $('bpm').value, text: $('text').value });
   return out;
 }
+
+/* ---------- 화음 자동으로 넣기 (harmony-rules.json 의 규칙을 찾아 쓴다) ---------- */
+let RULES = null;
+const rulesReady = fetch('harmony-rules.json').then(r => r.json()).then(r => RULES = r).catch(() => null);
+// 화음을 넣은 뒤 글자를 안 고쳤으면, 처음 멜로디를 그대로 다시 쓴다 (반주 음을 멜로디로 착각하지 않게)
+let lastHarm = null;
+function melodyOf() {
+  if (lastHarm && lastHarm.text === $('text').value) return lastHarm.base;
+  const { rows } = parse($('text').value), mel = [];
+  let first = null, end = 0;
+  for (const row of rows) for (const b of row) {
+    if (first == null) first = b;
+    for (const e of b.ev) if (e.notes.length) mel.push([e.t, e.dur, e.notes[0], true]);
+    end = Math.max(end, b.t1);
+  }
+  const per = Math.max(1, +$('per').value || 4);
+  const pickup = first && first.t1 - first.t0 < per - 1e-6 && rows[0].length > 1 ? first.t1 - first.t0 : 0;
+  return { mel, end, per, pickup };
+}
+$('hstyle').onchange = () => { $('hpatl').hidden = !$('hstyle').value.includes('lh'); };
+$('hstyle').onchange();
+$('harm').onclick = async () => {
+  await rulesReady; if (!RULES) { $('hinfo').textContent = '화음 규칙을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'; return; }
+  const { mel, end, per, pickup } = melodyOf(); if (!mel.length) return;
+  const r = Harmony.arrange(RULES, mel, { per, pickup, style: $('hstyle').value, pattern: $('hpat').value });
+  const notes = mel.map(n => n.slice());
+  if (r.ending) { const last = notes[notes.length - 1]; last[1] = r.ending.t - last[0]; notes.push([r.ending.t, r.ending.d, r.ending.top, true]); r.add.push(...r.ending.with.map(p => [r.ending.t, r.ending.d, p])); }
+  const base = { mel, end, per, pickup };
+  $('text').value = notesToTab([...notes, ...r.add.map(n => [...n, false])], end, per, pickup);
+  lastHarm = { text: $('text').value, base };
+  draw();
+  const names = { C: '도', F: '파', G: '솔', Am: '라단조', Dm: '레단조', Em: '미단조' };
+  $('hinfo').textContent = '고른 화음: ' + r.chords.map(c => names[c.c] || c.c).join(' ') + (r.ending ? ' · 끝은 1°+1 3 5 → 1°°+1°' : '');
+};
+$('strip').onclick = () => {
+  const { mel, end, per, pickup } = melodyOf(); if (!mel.length) return;
+  $('text').value = notesToTab(mel, end, per, pickup); lastHarm = null; draw();
+};
 
 /* ---------- 노래 목록 ---------- */
 const mine = read('kalimba.songs', []).filter(s => typeof s.tab === 'string');
