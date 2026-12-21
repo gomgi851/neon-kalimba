@@ -567,13 +567,19 @@ async function micOn(mode) {
   an.fftSize = tune ? 16384 : 8192; an.smoothingTimeConstant = 0; an.minDecibels = -120; src.connect(an);
   const hz = ac.sampleRate / an.fftSize;
   const bins = KEYS.map(m => { const f = 440 * 2 ** ((m - 69) / 12); return [Math.floor(f * .982 / hz), Math.ceil(f * 1.018 / hz)]; });
-  mic = { tune, hz, stream, src, an, bins, data: new Float32Array(an.frequencyBinCount), past: [], last: new Float64Array(17) };
+  mic = { tune, hz, stream, src, an, bins, data: new Float32Array(an.frequencyBinCount), past: [], last: new Float64Array(17), nf: null, lo: Math.floor(230 / hz), hi: Math.ceil(1500 / hz) };
   stream.getTracks()[0].onended = micOff;
   if (tune) return;
   // 따라치기·기다리기·자유 연주 어디서든 진짜 칼림바로 친 음이 화면 칼림바에 표시되고 채점된다
   if (!cfg.tines) showTines(true);
   $('mic').setAttribute('aria-pressed', true);
   say(cfg.wait ? '칼림바 소리를 듣고 있어요. 맞는 음을 치면 넘어가요' : '칼림바 소리를 듣고 있어요. 친 음이 화면 칼림바에 표시돼요');
+}
+// 아이폰은 음높이를 정확히 들으려고 자동 음량을 끄면 마이크 소리가 아주 작아진다.
+// 그래서 정해진 크기 대신 방의 잡음보다 얼마나 큰지로 판단한다 (칼림바 음역의 아래쪽 30% 값을 잡음으로 본다).
+function floorOf({ data, lo, hi }) {
+  const v = Array.from(data.subarray(lo, hi)).sort((x, y) => x - y);
+  return Math.max(-125, v[Math.floor(v.length * .3)]);
 }
 function micOff() {
   if (!mic) return;
@@ -586,14 +592,17 @@ function listen(now) {
   const { an, bins, data, past, last } = mic;
   an.getFloatFrequencyData(data);
   const level = bins.map(([a, b]) => { let v = -120; for (let i = a; i <= b; i++) v = Math.max(v, data[i]); return v; });
-  const top = Math.max(...level);
+  const top = Math.max(...level), floor = floorOf(mic);
+  // 건반마다 평소 잡음 크기를 따로 기억한다 (낮은 음 쪽은 방 잡음이 더 크다). 조용할 때는 빨리, 소리가 날 때는 아주 천천히 따라간다
+  const nf = mic.nf ||= level.slice();
+  level.forEach((v, i) => { nf[i] += (v - nf[i]) * (v < nf[i] + 6 ? .05 : .004); });
   while (past.length && past[0].now < now - 230) past.shift();
   // 곧 칠 음은 조금 작게 들려도 받아들인다 (따라치기에서는 지금 줄에 닿는 음, 기다리기에서는 기다리는 음)
   const soon = new Set();
   if (playing && !cfg.wait) for (let k = Math.max(0, cue - 8); k < notes.length && notes[k][0] - pos < .35 * speed; k++) if (pos - notes[k][0] < .35 * speed) soon.add(notes[k][2]);
   if (now > quietUntil && past.length > 3) level.forEach((v, i) => {
     const want = need?.has(KEYS[i]) || soon.has(KEYS[i]), [a, b] = bins[i];
-    if (v < -72 || v < top - (want ? 20 : 11) || now - last[i] < 220) return;
+    if (v < floor + (want ? 16 : 20) || v < nf[i] + (want ? 14 : 18) || v < top - (want ? 20 : 11) || now - last[i] < 220) return;
     // 한 번 친 음이 커지는 동안은 빼고 비교해야 두 번 친 것으로 듣지 않는다
     const calmed = past.filter(p => p.now > last[i] + 200);
     if (!calmed.length) return;
@@ -772,7 +781,7 @@ function tuneStep(now) {
   const { an, data, hz } = mic;
   an.getFloatFrequencyData(data);
   let k = 0;
-  for (let i = Math.floor(235 / hz), top = -68; i < 1450 / hz; i++) if (data[i] > top) { top = data[i]; k = i; }
+  for (let i = Math.floor(235 / hz), top = floorOf(mic) + 22; i < 1450 / hz; i++) if (data[i] > top) { top = data[i]; k = i; }
   if (!k) { heardCents = []; return; }
   const [a, b, c] = [data[k - 1], data[k], data[k + 1]], f = (k + (a - c) / (2 * (a - 2 * b + c))) * hz, midi = 69 + 12 * Math.log2(f / 440);
   const m = KEYS.reduce((x, y) => Math.abs(y - midi) < Math.abs(x - midi) ? y : x), cents = (midi - m) * 100;
