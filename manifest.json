@@ -15,6 +15,31 @@
    "src": "icon-512.png",
    "sizes": "512x512",
    "type": "image/png"
+  },
+  {
+   "src": "icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "id": "./",
+ "description": "떨어지는 음표를 따라 17키 칼림바를 연습하는 무료 웹앱. 동요·클래식·캐럴 74곡과 화음 악보, mp3·MIDI를 칼림바 악보로 바꾸기, 진짜 칼림바 소리 인식과 조율기까지.",
+ "lang": "ko",
+ "dir": "ltr",
+ "scope": "./",
+ "categories": [
+  "music",
+  "education",
+  "entertainment"
+ ],
+ "screenshots": [
+  {
+   "src": "og.png",
+   "sizes": "1200x630",
+   "type": "image/png",
+   "form_factor": "wide",
+   "label": "연주 화면"
   }
  ]
 }

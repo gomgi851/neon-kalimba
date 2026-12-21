@@ -1,5 +1,7 @@
 # Neon Kalimba
 
+![칼림바 따라치기 미리보기](og.png)
+
 17키 칼림바(C조) 따라치기 웹앱: https://gomgi851.github.io/neon-kalimba/
 
 - 떨어지는 음표를 보며 화면 속 칼림바나 진짜 칼림바로 연습

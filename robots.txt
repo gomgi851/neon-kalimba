@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://gomgi851.github.io/neon-kalimba/sitemap.xml
