@@ -836,7 +836,7 @@ $('file').onchange = async e => {
 function failed(t) { $('err').textContent = t; $('err').hidden = false; $('home').scrollTop = 0; }
 function info() {
   $('info').textContent = !notes.length ? '남은 음이 없어요. 음 개수를 오른쪽으로 옮겨 보세요.'
-    : `난이도 ${LEVELS[song.level]}, 음 ${notes.length}개${song.opt?.to ? ` (${clock(song.opt.from)}~${clock(song.opt.to)} 구간)` : ''}. 칼림바에 맞는 조로 자동으로 옮겼어요.` + (song.snapped ? ` 17키에 없는 반음 ${song.snapped}개는 바로 아래 음으로 바꿨어요.` : '');
+    : `난이도 ${LEVELS[song.level]}, 음 ${notes.length}개${song.opt?.to ? ` (${clock(song.opt.from)}~${clock(song.opt.to)} 구간)` : ''}. 칼림바에 맞는 조로 자동으로 옮겼어요.` + (song.snapped ? ` 17키에 없는 반음 ${song.snapped}개는 가까운 음으로 바꿨어요.` : '');
   $('semi').textContent = (song.opt.shift > 0 ? '+' : '') + song.opt.shift;
 }
 function pickLevel() { for (const b of document.querySelectorAll('#levels button')) b.setAttribute('aria-pressed', +b.dataset.l === song.opt.level); }

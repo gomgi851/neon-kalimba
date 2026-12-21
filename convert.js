@@ -193,13 +193,16 @@ const Convert = (() => {
   function autoShift(ns, key) {
     let best = 0, score = -Infinity;
     const all = ns.reduce((s, n) => s + Math.min(n[1], 1) + .1, 0) || 1;
+    // 곡의 첫머리(앞 30%)를 두 배로 친다: 사람 편곡은 대표 선율이 나오는 첫 부분의 조를 따랐다 (터키 행진곡의 가단조 등)
+    const t0 = ns[0]?.[0] ?? 0, span = (ns.at(-1)?.[0] ?? 1) - t0 || 1;
+    const wt = n => (Math.min(n[1], 1) + .1) * ((n[0] - t0) / span < .3 ? 2 : 1), wall = ns.reduce((a, n) => a + wt(n), 0) || 1;
     for (let s = -36; s <= 36; s++) {
       let v = 0;
       for (const n of ns) {
-        const p = n[2] + s, w = Math.min(n[1], 1) + .1;
+        const p = n[2] + s, w = wt(n);
         v += w * ((SCALE.has(mod12(p)) ? 1 : 0) - (p < LOW || p > HIGH ? .6 : 0) - Math.abs(p - 73) * .004);
       }
-      v = v / all - Math.abs(s) * .0005;
+      v = v / wall - Math.abs(s) * .0005;
       if (key !== undefined && mod12(s - key)) continue;
       if (v > score) { score = v; best = s; }
     }
@@ -242,7 +245,8 @@ const Convert = (() => {
     const fit = p => {
       while (p < LOW) p += 12;
       while (p > HIGH) p -= 12;
-      if (!SCALE.has(mod12(p))) { snapped++; p--; }
+      // 칼림바에 없는 반음: 사람 편곡은 라#만 시로 올리고(78%) 나머지는 바로 아래 음으로 내렸다
+      if (!SCALE.has(mod12(p))) { snapped++; p += mod12(p) === 10 && p < HIGH ? 1 : -1; }
       return p;
     };
     const t0 = mel[0][0], out = [], last = {};
