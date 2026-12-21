@@ -794,7 +794,7 @@ function restore(text) {
     if (typeof s.id !== 'string' || typeof s.title !== 'string' || (!raw && !tab) || all().some(x => x.id === s.id)) continue;
     const base = { id: s.id.slice(0, 40), title: s.title.slice(0, 60) };
     mine.push(tab ? { ...base, tab, bpm: Math.min(240, Math.max(50, +s.bpm || 100)) }
-      : { ...base, raw, opt: { dens: Math.min(100, Math.max(0, +s.opt?.dens || 0)), chord: !!s.opt?.chord, ...([0, 1, 2].includes(s.opt?.level) ? { level: s.opt.level, gap: PRESETS[s.opt.level].gap } : {}), ...(Number.isFinite(+s.opt?.from) && Number.isFinite(+s.opt?.to) && +s.opt.to > +s.opt.from && +s.opt.from >= 0 ? { from: +s.opt.from, to: +s.opt.to, hook: !!s.opt.hook } : {}), shift: Math.max(-24, Math.min(24, Math.round(+s.opt?.shift || 0))) } });
+      : { ...base, raw, opt: { dens: Math.min(100, Math.max(0, +s.opt?.dens || 0)), chord: !!s.opt?.chord, ...([0, 1, 2].includes(s.opt?.level) ? { level: s.opt.level, gap: PRESETS[s.opt.level].gap } : {}), ...(Number.isFinite(+s.opt?.from) && Number.isFinite(+s.opt?.to) && +s.opt.to > +s.opt.from && +s.opt.from >= 0 ? { from: +s.opt.from, to: +s.opt.to, hook: !!s.opt.hook } : {}), ...(s.opt?.midi === true ? { midi: true } : {}), shift: Math.max(-24, Math.min(24, Math.round(+s.opt?.shift || 0))) } });
     n++;
   }
   saveMine(); showHome(true);
@@ -824,7 +824,7 @@ $('file').onchange = async e => {
     const raw = midi ? Convert.fromMidi(buf) : await Convert.fromAudio(buf, (v, t) => { $('bar').value = v; if (!stop) $('step').textContent = `${t} · ${Math.round(v * 100)}%`; }, () => stop);
     if (stop) throw new Error('cancel');
     const s = { id: 'm' + Date.now(), title: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || '내 노래', raw, opt: { ...PRESETS[1], level: 1, shift: 0 } };
-    if (midi) s.opt.dens = 100;
+    if (midi) Object.assign(s.opt, { dens: 100, midi: true });
     else { const c = Convert.chorus(raw); if (c) Object.assign(s.opt, c, { hook: true }); }   // 음원은 후렴만 먼저 (구간은 악보 다듬기에서 바꿀 수 있다)
     if (!build(s).notes.length) { s.opt.dens = 100; s.opt.gap = 0; if (!build(s).notes.length) throw new Error('empty'); }
     mine.unshift(s); saveMine(); load(s.id); $('busy').close(); showHome(false); openTune();

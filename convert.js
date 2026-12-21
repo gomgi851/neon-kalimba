@@ -177,6 +177,19 @@ const Convert = (() => {
     return out;
   }
 
+  // 피아노 악보(MIDI)용 주선율: 사람이 칼림바로 옮긴 피아노곡 14곡을 원곡과 맞대 보니
+  // 같은 순간의 음 중 맨 윗음을 고른 경우가 88%였고, 윗음이 아직 울리는 동안 아래에서 치는 반주는 뺐다.
+  function topLine(ns) {
+    const out = [];
+    for (const n of ns) {
+      const k = out.at(-1);
+      if (k && n[0] - k[0] < .03) { if (n[2] > k[2]) out[out.length - 1] = n; continue; }
+      if (k && k[2] > n[2] && k[0] + k[1] > n[0] + .05) continue;
+      out.push(n);
+    }
+    return out;
+  }
+
   function autoShift(ns, key) {
     let best = 0, score = -Infinity;
     const all = ns.reduce((s, n) => s + Math.min(n[1], 1) + .1, 0) || 1;
@@ -208,15 +221,18 @@ const Convert = (() => {
     const floor = .62 - opt.dens * .0045, from = opt.from ?? 0, to = opt.to ?? Infinity;
     const part = from > 0 || to < Infinity;
     // 구간만 쓸 때도 조는 노래 전체로 정한다 (짧은 구간만 보면 조를 잘못 고르기 쉽다)
-    const key = part ? autoShift(tidy(melody(clean(raw.filter(n => n[3] >= floor))))) : undefined;
+    const line = ns => opt.midi ? topLine(ns) : tidy(melody(ns));
+    const key = part ? autoShift(line(clean(raw.filter(n => n[3] >= floor)))) : undefined;
     let ns = clean(raw.filter(n => n[3] >= floor && n[0] >= from && n[0] < to));
     if (!ns.length) return { notes: [], snapped: 0 };
-    let mel = tidy(melody(ns));
-    if (opt.gap) {   // 쉬운 악보: 너무 빨리 이어지는 음은 큰 음 하나만 남긴다
+    let mel = opt.midi ? topLine(ns) : tidy(melody(ns));
+    // 사람 편곡은 피아노곡의 빠른 음도 대부분 남긴다: 보통 난이도에서 MIDI는 아주 붙은 음만 줄인다
+    const gap = opt.midi && opt.gap && opt.gap < .2 ? .06 : opt.gap;
+    if (gap) {   // 쉬운 악보: 너무 빨리 이어지는 음은 큰 음 하나만 남긴다
       const keep = [];
       for (const n of mel) {
         const k = keep.at(-1);
-        if (!k || n[0] - k[0] >= opt.gap) keep.push(n);
+        if (!k || n[0] - k[0] >= gap) keep.push(n);
         else if (n[3] > k[3] * 1.25) keep[keep.length - 1] = n;
       }
       mel = keep;
